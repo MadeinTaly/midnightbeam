@@ -656,11 +656,14 @@ import drIcons from '/dayrhythm/icons/index.js';
       headers: h,
       body: body ? JSON.stringify(body) : undefined
     }).then(function (r) {
-      clearTimeout(t);
       var moved = r.headers.get('X-Moved-To');
       if (moved && dev) deviceMoved(dev, moved);
       if (!r.ok) { var e = new Error(r.status); e.status = r.status; throw e; }
       return r.json();
+    }).then(function (j) {
+      clearTimeout(t);
+      if (!j || typeof j !== 'object') throw new Error('bad json');
+      return j;
     }, function (e) { clearTimeout(t); throw e; });
   }
   var TYPES = ['projector', 'tv', 'tablet', 'phone', 'monitor', 'other'];
@@ -792,7 +795,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       if (off > 720) off -= 1440; if (off < -720) off += 1440;
       try { rhythm.clockOffset = Math.round(off * 10) / 10; } catch (e) {}
     }
-    if (!pending) { setRange('r-red', s.red); setRange('r-bright', s.bright); setRange('r-temp', s.temp); labels(); }
+    if (!pending && !setting) { setRange('r-red', s.red); setRange('r-bright', s.bright); setRange('r-temp', s.temp); labels(); }
     renderDevice(); renderSceneRow(); preview(); renderMode(); renderSleep(); if (view === 'scenes') renderScenes();
   }
   // ---- Filter type badge (veil or true blacks) and the 15 s trial, both mirrored from the device state ----
@@ -868,7 +871,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     if (!sel || !state) return;
     if (document.activeElement !== sel) {
       var opts = [5, 10, 15, 20, 30]; if (opts.indexOf(state.sleepFade) < 0) opts.push(state.sleepFade);
-      sel.innerHTML = opts.sort(function (a, b) { return a - b; }).map(function (m) { return '<option value="' + m + '">' + m + ' min</option>'; }).join('');
+      sel.innerHTML = opts.sort(function (a, b) { return a - b; }).map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + ' min</option>'; }).join('');
       sel.value = state.sleepFade;
     }
     if (document.activeElement !== $('sl-power')) $('sl-power').value = state.sleepPower;
@@ -880,7 +883,8 @@ import drIcons from '/dayrhythm/icons/index.js';
   }
   setInterval(tickSleep, 1000);
   function sleepPost(body) {
-    return api('/api/sleep', body).then(show, function (e) { fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
+    var id = cur;
+    return api('/api/sleep', body).then(function (s) { if (id === cur) show(s); }, function (e) { if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
   }
   $('h-sleep-row').addEventListener('click', function () {
     if (guard()) return;
@@ -909,24 +913,35 @@ import drIcons from '/dayrhythm/icons/index.js';
   // One request always open for the shown device: it answers as soon as its state changes (TV screen, another
   // phone, the schedule), so every open app shows a change at once. Devices without "rev" (older app versions)
   // answer at once: those are asked again every 3 s.
-  var watchN = 0;
+  var watchN = 0, watchWait = null, watchFails = 0;
   function watch() {
-    var n = ++watchN, id = cur;
-    function again(ms) { setTimeout(function () { if (n === watchN) watch(); }, ms); }
+    var n = ++watchN, id = cur, sent = (state && state.rev) || '-', t0 = Date.now();
+    clearTimeout(watchWait); watchWait = null;
+    function again(ms) { watchWait = setTimeout(function () { watchWait = null; if (n === watchN) watch(); }, ms); }
     if (document.hidden) { again(3000); return; }
-    api('/api/state', null, id, (state && state.rev) || '-').then(function (s) {
+    api('/api/state', null, id, sent).then(function (s) {
       if (n !== watchN) return;
-      if (id === cur && !pending) show(s);
-      again(s.rev ? 0 : 3000);
+      watchFails = 0;
+      // the same revision answered at once: the device does not hold the request, do not ask again right away
+      again(s.rev && (s.rev !== sent || Date.now() - t0 > 1000) ? 0 : 3000);
+      if (id === cur && !pending && !setting) show(s);
     }, function (e) {
       if (n !== watchN) return;
+      watchFails++;
+      again(Math.min(30000, 3000 * Math.pow(2, Math.min(watchFails - 1, 4)))); // unreachable: back off
       if (id === cur) fail(e);
-      again(3000);
     });
   }
+  // Back from the background: the loop sleeping (hidden or backing off) asks again at once.
+  function wakeWatch() { watchFails = 0; if (watchWait) watch(); }
+  // Only the answer to the newest change is shown (an older one arriving late would move the sliders back),
+  // and only on the device it was sent to.
+  var setSeq = 0, setting = 0;
   function setValues(v) {
     broadcast('/api/set', v);
-    return api('/api/set', v).then(show, function (e) { fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
+    var n = ++setSeq, id = cur; setting++;
+    return api('/api/set', v).then(function (s) { setting--; if (n === setSeq && id === cur) show(s); },
+      function (e) { setting--; if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
   }
 
   ['r-red', 'r-bright', 'r-temp'].forEach(function (id) {
@@ -1036,9 +1051,11 @@ import drIcons from '/dayrhythm/icons/index.js';
       return api('/api/devices', body, '').then(loadDevices);
     }).catch(function () { identifying[x.id] = false; });
   }
+  var probing = {};
   function probe(id) {
-    return api('/api/state', null, id).then(function (s) { devState[id] = { ok: true, s: s }; }, function (e) { devState[id] = { ok: false, key: e && e.status === 403 }; })
-      .then(function () { if (view === 'devices') renderDevices(); });
+    if (probing[id]) return probing[id];
+    return (probing[id] = api('/api/state', null, id).then(function (s) { devState[id] = { ok: true, s: s }; }, function (e) { devState[id] = { ok: false, key: e && e.status === 403 }; })
+      .then(function () { delete probing[id]; if (view === 'devices') renderDevices(); }));
   }
   function renderDevices() {
     var box = $('d-list'); box.innerHTML = '';
@@ -1227,8 +1244,8 @@ import drIcons from '/dayrhythm/icons/index.js';
     var box = $('ad-found');
     if (!box) return;
     api('/api/discovered', null, '').then(function (list) {
-      if (!$('ad-found')) return;
-      if (list.length) {
+      if ($('ad-found') !== box) return;
+      if (Array.isArray(list) && list.length) {
         box.innerHTML = '';
         list.forEach(function (d) {
           var b = el('button', 'item', '<span class="dev-ic">' + icon(TYPES.indexOf(d.type) >= 0 ? d.type : 'tv') + '</span><span class="grow"><span class="t">' + esc(d.name || d.host) + '</span><br><span class="d">' + esc(d.host) + '</span></span><span class="chev">' + icon('chev') + '</span>');
@@ -1238,7 +1255,7 @@ import drIcons from '/dayrhythm/icons/index.js';
         });
       } else if (round >= 3) box.innerHTML = '<p class="small muted" style="margin:0">' + L.noneFound + '</p>';
       if (round < 20) setTimeout(function () { listFound(round + 1); }, 1500); // results keep arriving for a while
-    }).catch(function () {});
+    }).catch(function () { if (round < 20 && $('ad-found') === box) setTimeout(function () { listFound(round + 1); }, 1500); });
   }
   function deviceSheet(d) {
     if (!d.id) { // this phone: nothing to rename or remove
@@ -1539,7 +1556,7 @@ import drIcons from '/dayrhythm/icons/index.js';
   }
   $('wk-daily').onclick = function () { toWeekly(false); };
   $('wk-week').onclick = function () { toWeekly(true); };
-  var status = $('save-status'), saveTimer = null, saving = 0, saveDev = null;
+  var status = $('save-status'), saveTimer = null, saving = 0, saveDev = null, saveChain = Promise.resolve();
   function payload() {
     var v = rhythm.getValue();
     return { enabled: enabled, value: v, resolved: core.isWeek(v) ? core.resolveWeek(v, rhythm.days) : v, transition: transition };
@@ -1549,11 +1566,15 @@ import drIcons from '/dayrhythm/icons/index.js';
     saveTimer = null; saving++;
     var p = payload(), id = saveDev;
     if (id === cur) broadcast('/api/schedule', p);
-    return api('/api/schedule', p, id).then(function () {
-      if (!saveTimer) status.textContent = '✓ ' + L.saved;
-      schedule = p; summary();
-      setTimeout(refresh, 400);
-    }).catch(function () { status.textContent = '✕ ' + L.error; }).then(function () { saving--; });
+    // one at a time, so an older schedule never lands after a newer one
+    saveChain = saveChain.then(function () {
+      return api('/api/schedule', p, id).then(function () {
+        if (!saveTimer && saving === 1) status.textContent = '✓ ' + L.saved;
+        if (id === cur) { schedule = p; summary(); }
+        setTimeout(refresh, 400);
+      }).catch(function () { status.textContent = '✕ ' + L.error; }).then(function () { saving--; });
+    });
+    return saveChain;
   }
   function flushSave() { if (saveTimer) { clearTimeout(saveTimer); save(); } }
   rhythm.addEventListener('change', scheduleSave);
@@ -1591,7 +1612,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       if (sig === loadedSig && scheduleLoaded) return; // unchanged: keep the open slot popup
       loadedSig = sig;
       rhythm.config = config(); setValue(v); scheduleLoaded = true;
-    });
+    }).catch(function () {});
     loadDays();
   }
   // "On · next: Movie at 21:00" for the Home row, from the slots the device applies today.
@@ -1676,7 +1697,7 @@ import drIcons from '/dayrhythm/icons/index.js';
   function auSlider(id, icn, tone, label, min, max, step, c1, c2) {
     var card = el('div', 'card slider-card' + (icn ? '' : ' nic'),
       (icn ? '<span class="ic ' + tone + '">' + icon(icn) + '</span>' : '') + '<label class="lbl" for="' + id + '">' + esc(label) + '</label><span class="val" id="' + id + '-v"></span>' +
-      '<input id="' + id + '" type="range" min="' + min + '" max="' + max + '" step="' + step + '" style="--c1:' + c1 + ';--c2:' + c2 + '">');
+      '<input id="' + id + '" type="range" min="' + esc(min) + '" max="' + esc(max) + '" step="' + esc(step) + '" style="--c1:' + c1 + ';--c2:' + c2 + '">');
     return card;
   }
   function renderAudio() {
@@ -1855,7 +1876,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     if (document.hidden) { flushSave(); return; }
     // the app restarts its local server when it comes back: give it a moment
     setTimeout(function () {
-      loadApp(); refresh(); loadDevices();
+      wakeWatch(); loadApp(); refresh(); loadDevices();
       if (view === 'devices') probeAll();
       if (view === 'audio') loadAudio(); else loadAudioSummary();
       if (view === 'schedule' && !saveTimer && !saving && !rhythm.editing) loadScheduleAll(); else loadScheduleSummary();

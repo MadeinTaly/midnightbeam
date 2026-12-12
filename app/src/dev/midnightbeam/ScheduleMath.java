@@ -35,7 +35,7 @@ final class ScheduleMath {
      * {day, index} of the active slot, or null when the week has no slots.
      */
     static int[] activeWeekly(int[][] days, int day, double m) {
-        double t = day * (double) DAY + m;
+        double t = ((day * (double) DAY + m) % WEEK + WEEK) % WEEK; // like activeDaily: Sunday 24:00 is Monday 00:00
         int bestDay = -1, bestIndex = -1, lastDay = -1, lastIndex = -1;
         double best = -1, last = -1;
         for (int d = 0; d < 7; d++) {

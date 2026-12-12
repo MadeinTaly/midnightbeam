@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Finds a paired TV whose address changed (DHCP gives it a new one after a reboot): probes the phone's /24 subnet
  * on the TV's port and asks /api/info with the saved pairing key. Only that TV accepts the key, so the first
- * host answering 200 is the right one. Takes about 3 s; each device is searched at most once a minute.
+ * host answering 200 with an info JSON (with the saved network id, when known) is the right one. Takes about 3 s; each device is searched at most once a minute.
  * No inner or anonymous classes (see MainActivity): the probes are this class's own instances.
  */
 final class Finder implements Runnable {
@@ -25,29 +25,32 @@ final class Finder implements Runnable {
     private final String skip;
     private final int port;
     private final String key;
+    private final String did;
     private final AtomicReference<String> found;
 
-    private Finder(String prefix, int from, int to, String skip, int port, String key, AtomicReference<String> found) {
+    private Finder(String prefix, int from, int to, String skip, int port, String key, String did, AtomicReference<String> found) {
         this.prefix = prefix;
         this.from = from;
         this.to = to;
         this.skip = skip;
         this.port = port;
         this.key = key;
+        this.did = did;
         this.found = found;
     }
 
-    /** New address of the device with this id ("host:port") and key, or null (not found, or searched recently). */
-    static String find(String id, String oldHost, int port, String key) {
-        synchronized (LAST) {
+    /**
+     * New address of the device with this id ("host:port"), key and network id (did, "" if not known), or null (not
+     * found, or searched recently).
+     */
+    static String find(String id, String oldHost, int port, String key, String did) {
+        String me = RemoteServer.localIp();
+        if (me == null) return null;
+        synchronized (LAST) { // check and mark at once: parallel requests for one device start a single scan
             Long last = LAST.get(id);
             long now = System.currentTimeMillis();
             if (last != null && now - last < 60000) return null;
-        }
-        String me = RemoteServer.localIp();
-        if (me == null) return null;
-        synchronized (LAST) {
-            LAST.put(id, System.currentTimeMillis());
+            LAST.put(id, now);
         }
         String prefix = me.substring(0, me.lastIndexOf('.') + 1);
         AtomicReference<String> found = new AtomicReference<>();
@@ -55,7 +58,7 @@ final class Finder implements Runnable {
         int per = (254 + THREADS - 1) / THREADS;
         for (int t = 0; t < THREADS; t++) {
             int from = 1 + t * per;
-            threads[t] = new Thread(new Finder(prefix, from, Math.min(254, from + per - 1), oldHost, port, key, found),
+            threads[t] = new Thread(new Finder(prefix, from, Math.min(254, from + per - 1), oldHost, port, key, did, found),
                     "midnightbeam-find");
             threads[t].setDaemon(true);
             threads[t].start();
@@ -76,22 +79,29 @@ final class Finder implements Runnable {
 
     /** True if host:port answers /api/info to this key with exactly this device id. */
     static boolean verify(String host, int port, String key, String id) {
+        return id.equals(infoId(host, port, key, 1500, 2000));
+    }
+
+    /** Device id in host:port's /api/info answer to this key ("" if it has none), null if it is not a 200 info JSON. */
+    private static String infoId(String host, int port, String key, int connectMs, int readMs) {
+        HttpURLConnection c = null;
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
-            c.setConnectTimeout(1500);
-            c.setReadTimeout(2000);
+            c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
+            c.setConnectTimeout(connectMs);
+            c.setReadTimeout(readMs);
             c.setRequestProperty("X-Key", key);
+            if (c.getResponseCode() != 200) return null;
             try (java.io.InputStream in = c.getInputStream()) {
                 java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
                 byte[] buf = new byte[1024];
                 int n;
                 while ((n = in.read(buf)) > 0 && b.size() < 8192) b.write(buf, 0, n);
-                return c.getResponseCode() == 200 && id.equals(new org.json.JSONObject(b.toString("UTF-8")).optString("id"));
-            } finally {
-                c.disconnect();
+                return new org.json.JSONObject(b.toString("UTF-8")).optString("id");
             }
         } catch (Exception e) {
-            return false;
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
         }
     }
 
@@ -105,15 +115,9 @@ final class Finder implements Runnable {
             } catch (Exception e) {
                 continue; // nothing listening there
             }
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
-                c.setConnectTimeout(800);
-                c.setReadTimeout(1500);
-                c.setRequestProperty("X-Key", key);
-                if (c.getResponseCode() == 200) found.compareAndSet(null, host);
-                c.disconnect();
-            } catch (Exception ignored) {
-            }
+            // not any server answering 200: an info JSON, and from the same device when its network id is known
+            String id = infoId(host, port, key, 800, 1500);
+            if (id != null && (did == null || did.isEmpty() || did.equals(id))) found.compareAndSet(null, host);
         }
     }
 }

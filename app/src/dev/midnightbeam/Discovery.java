@@ -22,7 +22,7 @@ import java.util.Map;
  * NsdManager discovery plus a Wi-Fi multicast lock, services resolved one at a time). A saved TV seen at a new
  * address is moved there at once; TVs not saved yet are listed for "Add device" (GET /api/discovered).
  */
-final class Discovery implements NsdManager.ResolveListener {
+final class Discovery implements Runnable {
     /** Devices seen in this session, by id: {id, name, type, host, port}. */
     private static final Map<String, JSONObject> FOUND = new LinkedHashMap<>();
 
@@ -37,7 +37,11 @@ final class Discovery implements NsdManager.ResolveListener {
     private final ArrayDeque<NsdServiceInfo> queue = new ArrayDeque<>();
     private Listener listener; // a fresh one per start(): NsdManager rejects a listener still being stopped
     private boolean running;
-    private boolean resolving;
+    /** The resolve in flight, a fresh one each: one that never answers (seen on some phones) is given up on. */
+    private Resolver resolver;
+    private long resolveStart;
+    private static final long RESOLVE_MS = 10000;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
 
     Discovery(Context context, SharedPreferences prefs) {
         this.prefs = prefs;
@@ -65,6 +69,7 @@ final class Discovery implements NsdManager.ResolveListener {
         running = false;
         active = false;
         queue.clear();
+        handler.removeCallbacks(this);
         try {
             nsd.stopServiceDiscovery(listener);
         } catch (RuntimeException ignored) {
@@ -152,27 +157,37 @@ final class Discovery implements NsdManager.ResolveListener {
         }
     }
 
+    /** Retry after a busy resolver, or a check on a resolve that may never answer (posted on the main thread). */
+    @Override
+    public void run() {
+        next();
+    }
+
     /** Resolves the queued services one at a time (older Android allows only one resolve at once). */
     private void next() {
         NsdServiceInfo s;
+        Resolver r;
         synchronized (this) {
-            if (resolving || queue.isEmpty() || !running) return;
-            resolving = true;
+            if (queue.isEmpty() || !running) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (resolver != null && now - resolveStart < RESOLVE_MS) return;
+            r = resolver = new Resolver(this);
+            resolveStart = now;
             s = queue.poll();
         }
+        handler.postDelayed(this, RESOLVE_MS + 100);
         try {
-            nsd.resolveService(s, this);
+            nsd.resolveService(s, r);
         } catch (RuntimeException e) {
             synchronized (this) {
-                resolving = false;
+                if (resolver == r) resolver = null;
             }
         }
     }
 
-    @Override
-    public void onServiceResolved(NsdServiceInfo s) {
+    private void resolved(Resolver from, NsdServiceInfo s) {
         synchronized (this) {
-            resolving = false;
+            if (from == resolver) resolver = null;
         }
         InetAddress a = s.getHost();
         Map<String, byte[]> attrs = s.getAttributes();
@@ -185,13 +200,36 @@ final class Discovery implements NsdManager.ResolveListener {
         next();
     }
 
-    @Override
-    public void onResolveFailed(NsdServiceInfo s, int errorCode) {
+    private void resolveFailed(Resolver from, NsdServiceInfo s, int errorCode) {
         synchronized (this) {
-            resolving = false;
-            if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE && running) queue.add(s); // try again later
+            if (from == resolver) resolver = null;
+            if (errorCode == NsdManager.FAILURE_ALREADY_ACTIVE && running) {
+                queue.add(s); // another resolve still running (ours given up, or another app's): try again in a moment
+                handler.removeCallbacks(this);
+                handler.postDelayed(this, 1000); // not at once: that would loop on the failure as fast as it comes
+                return;
+            }
         }
         next();
+    }
+
+    /** Callbacks of one resolve (a plain class, see MainActivity). */
+    private static final class Resolver implements NsdManager.ResolveListener {
+        private final Discovery d;
+
+        Resolver(Discovery d) {
+            this.d = d;
+        }
+
+        @Override
+        public void onServiceResolved(NsdServiceInfo s) {
+            d.resolved(this, s);
+        }
+
+        @Override
+        public void onResolveFailed(NsdServiceInfo s, int errorCode) {
+            d.resolveFailed(this, s, errorCode);
+        }
     }
 
     private void found(String id, String name, String type, String host, int port) {

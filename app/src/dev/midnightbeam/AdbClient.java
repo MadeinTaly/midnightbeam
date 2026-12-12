@@ -40,7 +40,12 @@ final class AdbClient {
         } catch (IOException e) {
             close();
             if (!reused) throw e;
-            return stream(port, command);
+            try {
+                return stream(port, command);
+            } catch (IOException again) {
+                close(); // a half-read stream must not be reused by the next command
+                throw again;
+            }
         }
     }
 
@@ -50,13 +55,19 @@ final class AdbClient {
         int id = nextId++;
         send(out, A_OPEN, id, 0, bytes("shell:" + command + "\u0000"));
         ByteArrayOutputStream result = new ByteArrayOutputStream();
+        boolean opened = false;
         while (true) {
             Packet p = read(in);
             if (p.arg1 != id) continue; // a late packet of an earlier stream
-            if (p.command == A_WRTE) {
+            if (p.command == A_OKAY) {
+                opened = true;
+            } else if (p.command == A_WRTE) {
+                opened = true;
                 result.write(p.data);
                 send(out, A_OKAY, id, p.arg0, new byte[0]);
             } else if (p.command == A_CLSE) {
+                // closed before it ever opened: the daemon refused the shell, not an empty (successful) output
+                if (!opened) throw new IOException("adb refused the shell");
                 break;
             }
         }

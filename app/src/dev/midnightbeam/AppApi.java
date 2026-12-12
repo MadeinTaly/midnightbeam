@@ -170,7 +170,7 @@ final class AppApi {
             r = call(host, port, d.optString("key"), rest, method, body, length);
         } catch (IOException e) {
             // the TV may have got a new address (DHCP after a reboot): look for it with its pairing key
-            String found = Finder.find(id, host, port, d.optString("key"));
+            String found = Finder.find(id, host, port, d.optString("key"), d.optString("did"));
             if (found == null) {
                 RemoteServer.send(out, 502, "application/json", "{\"error\":\"unreachable\"}");
                 return;
@@ -198,20 +198,24 @@ final class AppApi {
         // a state request with X-Since is held by the TV until something changes (RemoteServer.WAIT_MS)
         String since = RemoteServer.SINCE.get();
         c.setReadTimeout(since != null && rest.equals("/api/state") ? (int) RemoteServer.WAIT_MS + 10000 : 4000);
-        c.setRequestMethod(method);
-        c.setRequestProperty("X-Key", key);
-        if (since != null) c.setRequestProperty("X-Since", since);
-        if (method.equals("POST")) {
-            c.setDoOutput(true);
-            c.setRequestProperty("Content-Type", "application/json");
-            try (OutputStream o = c.getOutputStream()) {
-                o.write(body, 0, length);
+        try {
+            c.setRequestMethod(method);
+            c.setRequestProperty("X-Key", key);
+            if (since != null) c.setRequestProperty("X-Since", since);
+            if (method.equals("POST")) {
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream o = c.getOutputStream()) {
+                    o.write(body, 0, length);
+                }
             }
+            int code = c.getResponseCode();
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            byte[] answer = in == null ? new byte[0] : readAll(in);
+            return new Object[] {code, answer};
+        } finally {
+            c.disconnect(); // also on errors: no socket left open until the garbage collector finds it
         }
-        int code = c.getResponseCode();
-        InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
-        byte[] answer = in == null ? new byte[0] : readAll(in);
-        return new Object[] {code, answer};
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

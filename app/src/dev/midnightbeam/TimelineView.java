@@ -107,9 +107,9 @@ public class TimelineView extends View implements Comparator<JSONObject> {
         return minutes(a) - minutes(b);
     }
 
+    /** Start of a slot; a malformed time counts as 00:00 instead of crashing the sort and onDraw. */
     private static int minutes(JSONObject s) {
-        String t = s.optString("time", "00:00");
-        return Integer.parseInt(t.substring(0, 2)) * 60 + Integer.parseInt(t.substring(3, 5));
+        return Math.max(0, ScheduleMath.minutes(s.optString("time", "00:00")));
     }
 
     private static int mod(int m) {
@@ -136,7 +136,8 @@ public class TimelineView extends View implements Comparator<JSONObject> {
         if (weekly) return (i + 1 < n ? minutes(slots.get(i + 1)) : DAY_MIN) - start;
         if (n == 1) return DAY_MIN;
         int d = mod(minutes(slots.get((i + 1) % n)) - start);
-        return d == 0 ? DAY_MIN : d;
+        // same start as the next slot: zero length, not a whole day drawn over the others (unless all start together)
+        return d == 0 ? (i == n - 1 ? DAY_MIN : 0) : d;
     }
 
     private int origin() {

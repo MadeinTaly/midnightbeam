@@ -85,7 +85,7 @@ final class Compat {
             Settings.Secure.putString(context.getContentResolver(), "enabled_accessibility_services", list);
             Settings.Secure.putInt(context.getContentResolver(), "accessibility_enabled", 1);
             return true;
-        } catch (SecurityException e) {
+        } catch (RuntimeException e) { // SecurityException, or a settings provider refusing the write
             return false;
         }
     }

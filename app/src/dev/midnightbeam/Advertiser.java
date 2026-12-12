@@ -14,13 +14,13 @@ final class Advertiser {
 
     private final NsdManager nsd;
     private Listener listener; // a fresh one per start(): NsdManager rejects a listener still being unregistered
-    private boolean registered;
+    private volatile boolean registered; // also cleared on the NSD thread, read by the debug channel
 
     Advertiser(Context context) {
         nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
     }
 
-    void start(String name, String id, String type) {
+    synchronized void start(String name, String id, String type) {
         if (registered || nsd == null) return;
         NsdServiceInfo s = new NsdServiceInfo();
         s.setServiceName(name);
@@ -42,7 +42,7 @@ final class Advertiser {
         return registered;
     }
 
-    void stop() {
+    synchronized void stop() {
         if (!registered) return;
         registered = false;
         Dbg.log("advertiser", "unregister");
@@ -52,7 +52,7 @@ final class Advertiser {
         }
     }
 
-    private void failed(Listener from) {
+    private synchronized void failed(Listener from) {
         if (from == listener) registered = false;
         Dbg.log("advertiser", "registration failed");
     }

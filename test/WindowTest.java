@@ -33,6 +33,14 @@ public class WindowTest {
         eq("tight week not back", ScheduleMath.moveEdge(new int[] {600, 905, 910}, 1, 1, 10, 10, false), 905);
         eq("tight day stays", ScheduleMath.moveEdge(new int[] {600, 605, 900}, 1, -1, 10, 10, true), 605);
         eq("tight day not back", ScheduleMath.moveEdge(new int[] {600, 905, 910}, 1, 1, 10, 10, true), 905);
+        // weekly lookups past the end of the week wrap to Monday, like activeDaily wraps the day
+        int[][] wkDays = {{0}, {}, {}, {}, {}, {600}, {}};
+        int[] aw = ScheduleMath.activeWeekly(wkDays, 6, 1440); // sun 24:00 = mon 00:00
+        eq("week wrap day", aw[0], 0); eq("week wrap index", aw[1], 0);
+        aw = ScheduleMath.activeWeekly(wkDays, 0, -1); // mon -00:01 = sun 23:59
+        eq("week back day", aw[0], 5);
+        aw = ScheduleMath.activeWeekly(wkDays, 7, 601); // day 7 = next Monday
+        eq("week day 7", aw[0], 0);
         long min = 60000;
         eq("fade before", ScheduleMath.sleepFade(0, 0, 60 * min, 10 * min), 0);
         eq("fade starts", ScheduleMath.sleepFade(50 * min, 0, 60 * min, 10 * min), 0);

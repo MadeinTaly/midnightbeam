@@ -65,7 +65,7 @@ public class DimService extends Service implements Runnable {
     /** The overlay could not be added: the "Display over other apps" permission is missing. */
     private volatile boolean blocked;
     private RemoteServer server;
-    private boolean destroyed; // main thread only
+    private volatile boolean destroyed; // set on the main thread, read by server threads in stateJsonAfter
     private Advertiser advertiser;
     private Osd osd;
     private SessionReceiver sessionReceiver;
@@ -131,7 +131,13 @@ public class DimService extends Service implements Runnable {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(1, buildNotification());
+        try {
+            startForeground(1, buildNotification());
+        } catch (RuntimeException e) {
+            // Android 12+: ForegroundServiceStartNotAllowedException on a sticky restart from the background;
+            // keep running as a plain service rather than crash (the overlay permission keeps it allowed)
+            Dbg.log("service", "startForeground refused: " + e);
+        }
         load();
         if (intent != null) {
             if (Dbg.on(this) && intent.getExtras() != null) {
@@ -167,7 +173,7 @@ public class DimService extends Service implements Runnable {
                 }
                 if (intent.hasExtra("audio")) applyAudio(new JSONObject(intent.getStringExtra("audio")));
                 if (intent.hasExtra("sleep")) applySleep(new JSONObject(intent.getStringExtra("sleep")));
-            } catch (JSONException ignored) {
+            } catch (JSONException | RuntimeException ignored) { // e.g. a non-string extra from adb: null body
             }
         }
         main.removeCallbacks(this);
@@ -353,6 +359,10 @@ public class DimService extends Service implements Runnable {
         Dbg.log("audio", "apply " + body.names());
         String before = prefs.getString("audio_bands", "");
         audio.apply(body);
+        if (destroyed) { // a task queued before onDestroy: keep the setting, but no effects or window left behind
+            audio.release();
+            return;
+        }
         render();
         try {
             audioOsd(body, before, new JSONObject(audio.json()));
@@ -741,7 +751,7 @@ public class DimService extends Service implements Runnable {
      */
     @Override
     public void run() {
-        if (!scheduleOn) return;
+        if (!scheduleOn || destroyed) return; // a ScheduleTask run after onDestroy must not start the tick again
         long delay;
         Calendar now = Calendar.getInstance();
         delay = (60 - now.get(Calendar.SECOND)) * 1000L + 500;
@@ -1083,7 +1093,7 @@ public class DimService extends Service implements Runnable {
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 c.getOutputStream().write(body);
                 Dbg.log("sleep", "webhook: HTTP " + c.getResponseCode());
-            } catch (java.io.IOException | JSONException e) {
+            } catch (java.io.IOException | JSONException | RuntimeException e) { // e.g. port out of range: not a crash
                 Dbg.log("sleep", "webhook failed: " + e.getClass().getSimpleName());
             } finally {
                 if (c != null) c.disconnect();
@@ -1321,7 +1331,7 @@ public class DimService extends Service implements Runnable {
             Dbg.log("overlay", "removed");
             try {
                 viewWm.removeView(view);
-            } catch (IllegalArgumentException e) {
+            } catch (RuntimeException e) {
                 // the accessibility window is already gone with its service
             }
             view = null;
@@ -1371,6 +1381,8 @@ public class DimService extends Service implements Runnable {
         if (advertiser != null) advertiser.stop();
         if (osd != null) osd.hide();
         if (scanner != null) scanner.finish();
+        scanner = null;
+        stateChanged(); // remotes waiting in stateJsonAfter answer now, not after their full wait
         try {
             unregisterReceiver(sessionReceiver);
         } catch (RuntimeException ignored) {

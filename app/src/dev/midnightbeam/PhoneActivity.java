@@ -113,6 +113,7 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
 
     @Override
     protected void onDestroy() {
+        main.removeCallbacksAndMessages(null); // retries and device names: not on a destroyed WebView
         web.destroy();
         super.onDestroy();
     }
@@ -145,6 +146,7 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
 
     /** Called by AppWebClient when the page could not be loaded: retry a few times, then say so. */
     void loadFailed() {
+        if (isDestroyed()) return;
         failed = true;
         needsLoad = true; // a pause cancels the posted retry: load again on resume
         if (retries < 5) {
@@ -221,6 +223,7 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
 
     /** The device answered /api/info: use its name if the saved one is still just the address. */
     void deviceNamed(String host, int port, String name) {
+        if (isDestroyed()) return; // the fetch thread may answer after the screen is gone
         org.json.JSONObject d = Devices.byId(prefs, host + ":" + port);
         if (d != null && d.optString("name").equals(host)) {
             Devices.rename(prefs, host, port, Devices.cleanName(name));

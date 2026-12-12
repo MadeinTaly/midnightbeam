@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +47,9 @@ final class RemoteServer extends Thread {
     static final int PORT = 8765;
     private static final int MAX_BODY = 32768;
     private static final int MAX_CONNECTIONS = 16;
+    private static final int MAX_PER_CLIENT = 8; // one LAN address cannot take every slot (loopback is the phone app)
+    /** A connection still open after this (a client that stopped reading the answer) is closed to free its slot. */
+    private static final long MAX_LIFE_MS = 60000;
     private static final int MAX_HEADERS = 64;
     private static final long REQUEST_MS = 10000;
 
@@ -81,7 +85,8 @@ final class RemoteServer extends Thread {
     private final AssetManager assets;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile ServerSocket socket;
-    private final java.util.concurrent.atomic.AtomicInteger active = new java.util.concurrent.atomic.AtomicInteger();
+    /** Connections being served; added only by the accept thread. */
+    private final java.util.Set<Connection> open = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** true: all interfaces (LAN remote); false: loopback only (the phone app's own WebView). */
     final boolean lan;
 
@@ -95,10 +100,20 @@ final class RemoteServer extends Thread {
 
     /** Binds the port; false if it is busy (the caller drops this server and tries again on the next render). */
     boolean bind() {
+        ServerSocket s = null;
         try {
-            socket = lan ? new ServerSocket(PORT) : new ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"));
+            s = new ServerSocket();
+            s.setReuseAddress(true); // rebinding right after a stop: old connections in TIME_WAIT must not hold the port
+            s.bind(lan ? new InetSocketAddress(PORT) : new InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 50);
+            socket = s;
             return true;
         } catch (IOException e) {
+            if (s != null) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                }
+            }
             return false;
         }
     }
@@ -112,6 +127,7 @@ final class RemoteServer extends Thread {
             } catch (IOException ignored) {
             }
         }
+        for (Connection c : open) c.abort(); // e.g. state requests held for WAIT_MS
     }
 
     @Override
@@ -120,14 +136,21 @@ final class RemoteServer extends Thread {
             while (!isInterrupted() && !s.isClosed()) {
                 try {
                     Socket c = s.accept();
-                    if (active.incrementAndGet() > MAX_CONNECTIONS) {
-                        active.decrementAndGet();
+                    if (!admit(c.getInetAddress())) {
                         c.close();
                         continue;
                     }
-                    c.setSoTimeout(5000);
-                    // one short-lived thread per connection: browsers open several sockets in parallel
-                    new Connection(this, c).start();
+                    Connection conn = new Connection(this, c);
+                    open.add(conn);
+                    try {
+                        c.setSoTimeout(5000);
+                        // one short-lived thread per connection: browsers open several sockets in parallel
+                        conn.start();
+                    } catch (IOException | Error e) { // Error: no thread could be created
+                        open.remove(conn);
+                        c.close();
+                        if (e instanceof IOException) throw (IOException) e;
+                    }
                 } catch (IOException e) {
                     if (isInterrupted() || s.isClosed()) return;
                     try {
@@ -139,6 +162,19 @@ final class RemoteServer extends Thread {
             }
         } catch (IOException ignored) {
         }
+    }
+
+    /** Room for one more connection from this address; frees the slots of connections stuck past MAX_LIFE_MS. */
+    private boolean admit(InetAddress from) {
+        long now = System.currentTimeMillis();
+        if (open.size() >= MAX_CONNECTIONS) {
+            for (Connection c : open) if (now - c.started > MAX_LIFE_MS) c.abort();
+        }
+        if (open.size() >= MAX_CONNECTIONS) return false;
+        if (from.isLoopbackAddress()) return true;
+        int same = 0;
+        for (Connection c : open) if (from.equals(c.socket.getInetAddress())) same++;
+        return same < MAX_PER_CLIENT;
     }
 
     private void handle(Socket c) throws IOException {
@@ -469,7 +505,8 @@ final class RemoteServer extends Thread {
     /** Serves one connection on its own thread (a plain class, see MainActivity). */
     static final class Connection extends Thread {
         private final RemoteServer server;
-        private final Socket socket;
+        final Socket socket;
+        final long started = System.currentTimeMillis();
 
         Connection(RemoteServer server, Socket socket) {
             super("midnightbeam-conn");
@@ -478,13 +515,24 @@ final class RemoteServer extends Thread {
             setDaemon(true);
         }
 
+        /** Ends the connection: closing the socket unblocks reads and writes, interrupting a waiting state request. */
+        void abort() {
+            interrupt();
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+        }
+
         @Override
         public void run() {
             try (Socket c = socket) {
                 server.handle(c);
             } catch (IOException ignored) {
+            } catch (RuntimeException e) { // a bug in one request must not take the whole app down
+                Dbg.log("http", "error " + e);
             } finally {
-                server.active.decrementAndGet();
+                server.open.remove(this);
             }
         }
     }

@@ -398,18 +398,30 @@ public class MainActivity extends Activity
         prefs.registerOnSharedPreferenceChangeListener(prefsSync);
         // the phone remote is on by default on TVs: make sure its server runs while the QR code is shown
         if (remote != null && remote.isChecked()) {
-            Compat.startForegroundService(this, new Intent(this, DimService.class).putExtra("remote", true));
+            try { // some versions still see the app as in the background during onResume
+                Compat.startForegroundService(this, new Intent(this, DimService.class).putExtra("remote", true));
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        main.removeCallbacks(this);
-        main.removeCallbacks(sleepTick);
+        // also changes posted just before the listener goes: they would restart the 30 s refresh while paused
+        main.removeCallbacksAndMessages(null);
         prefs.unregisterOnSharedPreferenceChangeListener(prefsSync);
         if (popup != null) popup.dismiss();
         DimService.openPairing(false);
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        // recreated (e.g. a remote or keyboard connecting changes the configuration): no leaked dialog windows
+        if (advancedDialog != null) advancedDialog.dismiss();
+        if (trialDialog != null) trialDialog.dismiss();
+        super.onDestroy();
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsSync = new PrefsSync(this);
@@ -630,7 +642,8 @@ public class MainActivity extends Activity
 
     private void refreshSleepHook() {
         boolean on = !prefs.getString("sleep_webhook", "").isEmpty();
-        sleepHook.setText("Webhook: " + (on ? t("on", "attivo") : t("off", "spento")));
+        sleepHook.setText("Webhook: " + (on ? t("on", "attivo") : t("off", "spento"))
+);
     }
 
     private final Runnable sleepTick = new SleepTick(this);
@@ -1371,7 +1384,7 @@ public class MainActivity extends Activity
             if (showing) trialDialog.dismiss();
             return;
         }
-        if (showing || isFinishing()) return;
+        if (showing || isFinishing() || isDestroyed()) return;
         AdvancedAnswer a = new AdvancedAnswer(this, true);
         trialDialog = new android.app.AlertDialog.Builder(this)
                 .setTitle(t("Can you see the picture well?", "Vedi bene l'immagine?"))

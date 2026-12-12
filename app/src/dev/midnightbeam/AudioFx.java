@@ -98,10 +98,19 @@ final class AudioFx {
 
     synchronized void release() {
         for (Integer id : new java.util.ArrayList<>(sessions.keySet())) detach(id);
-        if (eq != null) eq.release();
-        if (bass != null) bass.release();
-        if (virt != null) virt.release();
-        if (loud != null) loud.release();
+        releaseGlobal();
+    }
+
+    /** Only the output mix effects: the per-app sessions stay attached. */
+    private void releaseGlobal() {
+        for (android.media.audiofx.AudioEffect e : new android.media.audiofx.AudioEffect[] {eq, bass, virt, loud}) {
+            if (e != null) {
+                try {
+                    e.release();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
         eq = null;
         bass = null;
         virt = null;
@@ -162,7 +171,13 @@ final class AudioFx {
     private void applyTo(Equalizer eq, BassBoost bass, Virtualizer virt, LoudnessEnhancer loud) {
         if (eq != null) {
             log("eq on", tryEnable(eq, true));
-            int[] levels = bands(eq);
+            int[] levels;
+            try {
+                levels = bands(eq);
+            } catch (RuntimeException e) { // effect lost its control or engine: skip the bands, keep the others
+                log("eq bands", e);
+                levels = new int[0];
+            }
             for (int i = 0; i < levels.length; i++) {
                 try {
                     eq.setBandLevel((short) i, (short) levels[i]);
@@ -293,12 +308,18 @@ final class AudioFx {
                 boolean temporary = eq == null && bass == null && virt == null && loud == null;
                 if (temporary) create(); // disabled: still report what the device offers, then let go
                 try {
-                    if (eq != null) eqJson = eqJson();
+                    if (eq != null) {
+                        try {
+                            eqJson = eqJson();
+                        } catch (RuntimeException e) { // effect lost its engine: reported as absent
+                            log("eq json", e);
+                        }
+                    }
                     if (bass != null) bassJson = new JSONObject().put("strength", clamp(prefs.getInt("audio_bass", 0), 0, 1000));
                     if (virt != null) virtJson = new JSONObject().put("strength", clamp(prefs.getInt("audio_virt", 0), 0, 1000));
                     if (loud != null) loudJson = new JSONObject().put("gain", clamp(prefs.getInt("audio_loud", 0), 0, MAX_LOUD));
                 } finally {
-                    if (temporary) release();
+                    if (temporary) releaseGlobal(); // the app sessions stay attached
                 }
             }
             o.put("volume", volumeJson());

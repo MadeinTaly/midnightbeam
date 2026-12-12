@@ -259,15 +259,22 @@ import * as DR from '/dayrhythm/src/index.js';
   function api(path, body, since) {
     var h = body ? { 'X-Key': key || '', 'Content-Type': 'application/json' } : { 'X-Key': key || '' };
     if (since) h['X-Since'] = since;
+    // a TV that left the network would leave the request hanging: the long poll is held up to 20 s by the TV
+    var ctl = window.AbortController ? new AbortController() : null, t = ctl && setTimeout(function () { ctl.abort(); }, since ? 35000 : 10000);
+    function done() { clearTimeout(t); }
     return fetch(path, {
-      method: body ? 'POST' : 'GET',
+      method: body ? 'POST' : 'GET', signal: ctl ? ctl.signal : undefined,
       headers: h,
       body: body ? JSON.stringify(body) : undefined
     }).then(function (r) {
       $('pair-error').classList.toggle('hidden', r.status !== 403);
       if (!r.ok) throw new Error(r.status);
       return r.json();
-    });
+    }).then(function (j) {
+      done();
+      if (!j || typeof j !== 'object') throw new Error('bad json');
+      return j;
+    }, function (e) { done(); throw e; });
   }
 
   // ---- Profiles (shared by the quick buttons and the schedule) ----
@@ -319,6 +326,7 @@ import * as DR from '/dayrhythm/src/index.js';
     $('temp-v').textContent = $('temp').value + ' K';
   }
   function show(s) {
+    if (!s || typeof s !== 'object') return;
     if (typeof s.minute === 'number') {
       var n = new Date(); deviceOffset = s.minute - (n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60);
       if (deviceOffset > 720) deviceOffset -= 1440; if (deviceOffset < -720) deviceOffset += 1440;
@@ -363,15 +371,17 @@ import * as DR from '/dayrhythm/src/index.js';
   $('sleep-fade').addEventListener('change', function () { sendSleep({ fade: +this.value }); });
   $('sleep-power').addEventListener('change', function () { sendSleep({ power: this.value }); });
   $('sleep-hook').addEventListener('change', function () { sendSleep({ webhook: this.value.trim() }); });
-  var pending = null, lastInput = 0;
-  function sliding() { return pending !== null || Date.now() - lastInput < 1500; }
+  var pending = null, lastInput = 0, liveSeq = 0, liveBusy = 0;
+  // also while a value is on its way: a state sent before it arrived would move the slider back
+  function sliding() { return pending !== null || liveBusy > 0 || Date.now() - lastInput < 1500; }
   function sendLive() {
     lastInput = Date.now();
     clearTimeout(pending);
     pending = setTimeout(function () {
       pending = null;
+      var n = ++liveSeq; liveBusy++;
       api('/api/set', { on: true, red: +$('red').value, bright: +$('bright').value, temp: +$('temp').value })
-        .then(show).catch(function () {});
+        .then(function (s) { liveBusy--; if (n === liveSeq) show(s); }, function () { liveBusy--; }).catch(function () {});
     }, 120);
   }
   ['red', 'bright', 'temp'].forEach(function (id) {
@@ -423,11 +433,24 @@ import * as DR from '/dayrhythm/src/index.js';
   }
   function refresh() { return api('/api/state').then(show).catch(function () {}); }
   // One request always open: the TV answers as soon as its state changes (its own screen, a phone, the schedule).
-  var rev = '-';
+  var rev = '-', watchTimer = null, watchBusy = false, watchFails = 0;
+  function watchAgain(ms) { clearTimeout(watchTimer); watchTimer = setTimeout(watch, ms); }
   function watch() {
-    if (document.hidden) { setTimeout(watch, 3000); return; }
-    api('/api/state', null, rev).then(function (s) { rev = s.rev || '-'; show(s); setTimeout(watch, s.rev ? 0 : 3000); },
-      function () { setTimeout(watch, 3000); });
+    watchTimer = null;
+    if (watchBusy) return;
+    if (document.hidden) { watchAgain(3000); return; }
+    var sent = rev, t0 = Date.now();
+    watchBusy = true;
+    api('/api/state', null, sent).then(function (s) {
+      watchBusy = false; watchFails = 0;
+      rev = s.rev || '-';
+      // the same revision answered at once: the TV does not hold the request, do not ask again right away
+      watchAgain(s.rev && (s.rev !== sent || Date.now() - t0 > 1000) ? 0 : 3000);
+      show(s);
+    }, function () {
+      watchBusy = false; watchFails++;
+      watchAgain(Math.min(30000, 3000 * Math.pow(2, Math.min(watchFails - 1, 4))));
+    });
   }
 
   // ---- Schedule: <day-rhythm> ----
@@ -519,7 +542,7 @@ import * as DR from '/dayrhythm/src/index.js';
   $('wk-daily').addEventListener('click', function () { toWeekly(false); });
   $('wk-week').addEventListener('click', function () { toWeekly(true); });
 
-  var status = $('save-status'), saveTimer = null, saving = 0;
+  var status = $('save-status'), saveTimer = null, saving = 0, saveChain = Promise.resolve();
   function payload() {
     var v = rhythm.getValue();
     return { enabled: enabled, value: v, resolved: core.isWeek(v) ? core.resolveWeek(v, rhythm.days) : v, transition: transition };
@@ -531,10 +554,14 @@ import * as DR from '/dayrhythm/src/index.js';
   }
   function save() {
     saveTimer = null; saving++;
-    return api('/api/schedule', payload()).then(function () {
-      if (!saveTimer) status.textContent = '✓ ' + L.saved;
-      setTimeout(refresh, 400);
-    }).catch(function () { status.textContent = '✕ ' + L.error; }).then(function () { saving--; });
+    var p = payload();
+    saveChain = saveChain.then(function () {
+      return api('/api/schedule', p).then(function () {
+        if (!saveTimer && saving === 1) status.textContent = '✓ ' + L.saved;
+        setTimeout(refresh, 400);
+      }).catch(function () { status.textContent = '✕ ' + L.error; }).then(function () { saving--; });
+    });
+    return saveChain;
   }
   rhythm.addEventListener('change', scheduleSave);
   $('sched-on').addEventListener('change', function () { enabled = $('sched-on').checked; scheduleSave(); });
@@ -556,6 +583,7 @@ import * as DR from '/dayrhythm/src/index.js';
 
   function loadSchedule() {
     return api('/api/schedule').then(function (d) {
+      if (saveTimer || saving) return; // an edit made while this was loading wins
       var v = normValue(d.value) || normValue(d.resolved) || normValue(d.slots);
       enabled = !!d.enabled; $('sched-on').checked = enabled;
       transition = typeof d.transition === 'number' ? d.transition : 30;
@@ -619,6 +647,7 @@ import * as DR from '/dayrhythm/src/index.js';
   watch();
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
+    watchFails = 0; if (watchTimer) watchAgain(0); // back at once, not after the back-off
     refresh();
     if (!saveTimer && !saving && !rhythm.editing) { loadSchedule(); loadDays(); }
   });

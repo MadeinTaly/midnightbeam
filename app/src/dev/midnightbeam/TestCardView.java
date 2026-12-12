@@ -20,6 +20,7 @@ public class TestCardView extends View {
     private static final int[] PATCHES = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047,
             0xFF00ACC1, 0xFF1E5BD8, 0xFF8E24AA, 0xFFE0AC8A};
     private static final int[] GREYS = {0x00, 0x1C, 0x38, 0x55, 0x71, 0x8E, 0xAA, 0xC6, 0xE3, 0xFF};
+    private static final float[][] LINES = {{50, 120}, {62, 104}, {74, 114}, {86, 80}, {98, 96}}; // y, width
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path hill = new Path();
@@ -59,10 +60,9 @@ public class TestCardView extends View {
         p.setTextSize(24);
         p.setTypeface(Typeface.DEFAULT_BOLD);
         c.drawText("Aa", 18, 38, p);
-        float[][] lines = {{50, 120}, {62, 104}, {74, 114}, {86, 80}, {98, 96}};
-        for (int i = 0; i < lines.length; i++) {
-            p.setColor(i == lines.length - 1 ? 0xFF9A9AA2 : 0xFF3A3A40);
-            c.drawRoundRect(18, lines[i][0], 18 + lines[i][1], lines[i][0] + 6, 3, 3, p);
+        for (int i = 0; i < LINES.length; i++) { // no allocation in onDraw
+            p.setColor(i == LINES.length - 1 ? 0xFF9A9AA2 : 0xFF3A3A40);
+            c.drawRoundRect(18, LINES[i][0], 18 + LINES[i][1], LINES[i][0] + 6, 3, 3, p);
         }
 
         p.setShader(sky); // landscape

@@ -141,12 +141,17 @@ final class Priv {
     private static String runProcess(String su, String command) throws IOException {
         Process p = new ProcessBuilder(su, "-c", command).redirectErrorStream(true).start();
         // an unanswered root prompt must not hold the queue forever
-        Thread watchdog = new Thread(new Kill(p), "priv-timeout");
+        Kill kill = new Kill(p);
+        Thread watchdog = new Thread(kill, "priv-timeout");
         watchdog.setDaemon(true);
         watchdog.start();
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         try {
+            try {
+                p.getOutputStream().close(); // nothing to send: a su waiting for input sees EOF instead of hanging
+            } catch (IOException ignored) {
+            }
             InputStream in = p.getInputStream();
             int n;
             while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
@@ -157,6 +162,8 @@ final class Priv {
             watchdog.interrupt();
             p.destroy();
         }
+        // killed by the watchdog: the (often empty) output would otherwise count as a success
+        if (kill.fired) throw new IOException("su timed out");
         return new String(b.toByteArray(), "UTF-8");
     }
 
@@ -219,6 +226,7 @@ final class Priv {
     /** Destroys a su process still running after 60 s (the owner never answered the prompt). */
     private static final class Kill implements Runnable {
         private final Process p;
+        volatile boolean fired;
 
         Kill(Process p) {
             this.p = p;
@@ -228,6 +236,7 @@ final class Priv {
         public void run() {
             try {
                 Thread.sleep(60000);
+                fired = true;
                 p.destroy();
             } catch (InterruptedException ignored) {
             }
