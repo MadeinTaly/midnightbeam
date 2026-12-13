@@ -69,6 +69,7 @@ public class DimService extends Service implements Runnable {
     private Advertiser advertiser;
     private Osd osd;
     private SessionReceiver sessionReceiver;
+    private ScreenOn screenOn;
     private SessionScanner scanner;
     private AudioFx audio;
     /** Audio effects of the running service, if any: the TV screen reads them here, a second set would take over. */
@@ -122,6 +123,24 @@ public class DimService extends Service implements Runnable {
         f.addAction(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
         f.addAction(android.media.audiofx.AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
         registerReceiver(sessionReceiver, f, 2 /* Context.RECEIVER_EXPORTED, API 33: broadcasts come from player apps */);
+        if (!Compat.isTv(this)) { // a phone's Handler tick stops in deep sleep: the slot would be stale up to a minute
+            screenOn = new ScreenOn(this);
+            registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON), 4 /* Context.RECEIVER_NOT_EXPORTED */);
+        }
+    }
+
+    static final class ScreenOn extends android.content.BroadcastReceiver {
+        private final DimService service;
+
+        ScreenOn(DimService service) {
+            this.service = service;
+        }
+
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            service.main.removeCallbacks(service);
+            service.run();
+        }
     }
 
     /** A player opened or closed its audio session (SessionReceiver). */
@@ -131,13 +150,7 @@ public class DimService extends Service implements Runnable {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        try {
-            startForeground(1, buildNotification());
-        } catch (RuntimeException e) {
-            // Android 12+: ForegroundServiceStartNotAllowedException on a sticky restart from the background;
-            // keep running as a plain service rather than crash (the overlay permission keeps it allowed)
-            Dbg.log("service", "startForeground refused: " + e);
-        }
+        boolean foreground = startForegroundSafe();
         load();
         if (intent != null) {
             if (Dbg.on(this) && intent.getExtras() != null) {
@@ -182,7 +195,22 @@ public class DimService extends Service implements Runnable {
             main.removeCallbacks(sleepTick);
             sleepTick.run();
         }
-        return render();
+        int result = render();
+        // Android 15: from the background only allowed once our overlay window is showing
+        if (!foreground && result == START_STICKY) startForegroundSafe();
+        return result;
+    }
+
+    private boolean startForegroundSafe() {
+        try {
+            startForeground(1, buildNotification());
+            return true;
+        } catch (RuntimeException e) {
+            // Android 12+: ForegroundServiceStartNotAllowedException on a sticky restart from the background;
+            // keep running as a plain service rather than crash (the overlay permission keeps it allowed)
+            Dbg.log("service", "startForeground refused: " + e);
+            return false;
+        }
     }
 
     private void load() {
@@ -306,7 +334,7 @@ public class DimService extends Service implements Runnable {
             scanner = null;
         }
         stateChanged();
-        if (!visible && !remote && !local && !scheduleOn && !audio.enabled() && sleepEnd == 0) {
+        if (!visible && !remote && !local && !scheduleOn && !audio.enabled() && sleepEnd == 0 && !powerWaiting && !powerDue) {
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -515,7 +543,7 @@ public class DimService extends Service implements Runnable {
             for (int i = 0; i < own.length(); i++) {
                 if (minutes(own.getJSONObject(i).optString("time")) == 0) startsAtMidnight = true;
             }
-            if (carried != null && !startsAtMidnight && !(carried[0] == today)) {
+            if (carried != null && !startsAtMidnight) {
                 JSONObject c = new JSONObject(week.getJSONArray(ScheduleMath.WEEKDAYS[carried[0]])
                         .getJSONObject(carried[1]).toString());
                 c.put("time", "00:00").put("carry", true);
@@ -996,7 +1024,9 @@ public class DimService extends Service implements Runnable {
         if (!powerWaiting) return;
         powerWaiting = false;
         main.removeCallbacks(powerRun);
-        if (!destroyed) powerAction();
+        if (destroyed) return;
+        powerAction();
+        render(); // may stop the service, kept alive only by powerWaiting
     }
 
     /** "both" is one command: TV first, a pause, then the box, so the box sleeping cannot cut the CEC command short. */
@@ -1326,6 +1356,12 @@ public class DimService extends Service implements Runnable {
         }
     }
 
+    /** The accessibility window went away: draw the overlay again as an app overlay. */
+    void refreshOverlay() {
+        removeOverlay();
+        render();
+    }
+
     private void removeOverlay() {
         if (view != null) {
             Dbg.log("overlay", "removed");
@@ -1385,6 +1421,7 @@ public class DimService extends Service implements Runnable {
         stateChanged(); // remotes waiting in stateJsonAfter answer now, not after their full wait
         try {
             unregisterReceiver(sessionReceiver);
+            if (screenOn != null) unregisterReceiver(screenOn);
         } catch (RuntimeException ignored) {
         }
     }

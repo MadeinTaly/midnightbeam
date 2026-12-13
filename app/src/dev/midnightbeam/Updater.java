@@ -1,6 +1,7 @@
 package dev.midnightbeam;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
@@ -97,6 +98,7 @@ final class Updater {
     static void check(Activity a) {
         long now = System.currentTimeMillis();
         Dbg.on(a);
+        if (pendingConfirm != null) showConfirm(a, pendingConfirm);
         if (busy || now - lastCheck < EVERY_MS || !enabled(a) || !available(a)) return;
         busy = true;
         new Thread(new Check(a), "update-check").start();
@@ -263,6 +265,24 @@ final class Updater {
         }
     }
 
+    private static Intent pendingConfirm; // installer confirmation that arrived while no activity of ours was on top
+
+    /** Android's install confirmation; from the background it would be blocked, so it waits for check() in onResume. */
+    static void showConfirm(Context c, Intent confirm) {
+        ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(me);
+        if (me.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+            pendingConfirm = confirm;
+            return;
+        }
+        pendingConfirm = null;
+        try {
+            c.startActivity(confirm);
+        } catch (RuntimeException e) { // e.g. ActivityNotFoundException
+            Dbg.log("updater", "confirm failed: " + e);
+        }
+    }
+
     /** Installer status: shows Android's confirmation, or a failure toast. Declared in the manifest. */
     public static final class Done extends BroadcastReceiver {
         @Override
@@ -271,7 +291,7 @@ final class Updater {
             Dbg.log("updater", "install status " + status);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                if (confirm != null) showConfirm(c, confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
                 // declined in Android's dialog: without our question it would download again every 6 hours
                 if (prefs(c).getBoolean("updAuto", false)) prefs(c).edit().putString("updSkip", i.getStringExtra("v")).apply();

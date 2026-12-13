@@ -1,0 +1,9 @@
+* Sleep timer: the TV/box power-off no longer gets skipped when the webhook is slow
+* Weekly schedule: the timeline no longer shows the hours before the first slot as empty
+* Android 15: the filter no longer disappears after the system restarts the service
+* Phone app: a crashed web view no longer takes the filter down with it
+* Filter stays on when the accessibility service is turned off
+* Updates: install confirmation waits for the app instead of being lost
+* On-screen display no longer blocks touches on Android 12+
+* Phone: the schedule updates as soon as the screen turns on
+* Stability fixes across service, LAN server, discovery and pages

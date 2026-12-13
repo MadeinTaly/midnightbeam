@@ -135,7 +135,7 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
     /** Runnable: (re)loads the page. */
     @Override
     public void run() {
-        // cleared only here: a pause before the posted load (e.g. the system notification prompt) keeps it pending
+        // cleared only here: a pause before the posted load keeps it pending
         needsLoad = false;
         failed = false;
         error.setVisibility(View.GONE);

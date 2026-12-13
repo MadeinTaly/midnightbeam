@@ -3,6 +3,7 @@ package dev.midnightbeam;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
@@ -32,6 +33,12 @@ final class AppWebClient extends WebViewClient {
     @Override
     public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
         if (failingUrl != null && failingUrl.startsWith(origin)) activity.loadFailed();
+    }
+
+    @Override
+    public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+        activity.recreate(); // onDestroy destroys the dead WebView; returning false would kill the process, overlay included
+        return true;
     }
 
     @Override
