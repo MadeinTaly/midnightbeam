@@ -18,6 +18,8 @@ MidnightBeam does not collect, store or send any personal data.
 - **Local network announcement:** while *Phone remote* is on, a TV announces itself on the local network (mDNS,
   `_midnightbeam._tcp`) with its device name, its type (TV, projector…) and a random id, so phones running the app can
   find it. The pairing code is never announced.
+- **RAY launcher (optional):** if the RAY launcher is installed on the same device, the two apps keep the filter
+  settings and the schedule in step by calling each other on the device. No network is used and nothing leaves the device.
 - **Audio (optional):** the audio controls change the device's own volume and sound effects. If you allow it with adb
   (`DUMP`), the app reads which audio sessions are playing on the device, to apply the effects to them; this
   stays on the device.

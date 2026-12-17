@@ -36,6 +36,7 @@
     <!-- Package visibility (Android 11+): PhoneActivity checks whether a QR scanner app is installed. -->
     <queries>
         <intent><action android:name="com.google.zxing.client.android.SCAN" /></intent>
+        <package android:name="dev.raylauncher" />
     </queries>
 
     <application
@@ -106,6 +107,9 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Filter settings shared with the RAY launcher on the same device; the code lets only that app in. -->
+        <provider android:name=".LinkProvider" android:authorities="dev.midnightbeam.link" android:exported="true" />
 
         <!-- Result of the update install (PackageInstaller). -->
         <receiver android:name=".Updater$Done" android:exported="false" />

@@ -284,6 +284,8 @@ update each other, so uninstall the release build before installing your own.
 
 ## Notes
 
+- If the RAY launcher (`dev.raylauncher`) is installed on the same device, the two apps keep the filter settings and the schedule in
+  step, in both directions. They talk to each other directly on the device: no network is used.
 - It is an overlay: it darkens and tints the picture but cannot lower the real backlight or LED power.
 - The colour comes from Tanner Helland's black-body approximation
   ([source](https://tannerhelland.com/2012/09/18/convert-temperature-rgb-algorithm-code.html)).

@@ -95,6 +95,7 @@ public class DimService extends Service implements Runnable {
     private int matrixRetries;
     private boolean matrixRetryDue;
     private final Runnable advancedTrialTimeout = new TrialTimeout(this);
+    private final Runnable linkApply = new LinkApply(this);
     // Sleep timer (experimental): the end time survives a restart, see sleepStep.
     private volatile long sleepEnd; // ms since epoch, 0 = no timer
     private long sleepStart;
@@ -127,6 +128,7 @@ public class DimService extends Service implements Runnable {
             screenOn = new ScreenOn(this);
             registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON), 4 /* Context.RECEIVER_NOT_EXPORTED */);
         }
+        LinkProvider.sync(this);
     }
 
     static final class ScreenOn extends android.content.BroadcastReceiver {
@@ -152,6 +154,7 @@ public class DimService extends Service implements Runnable {
     public int onStartCommand(Intent intent, int flags, int startId) {
         boolean foreground = startForegroundSafe();
         load();
+        applyLink();
         if (intent != null) {
             if (Dbg.on(this) && intent.getExtras() != null) {
                 StringBuilder sb = new StringBuilder();
@@ -171,6 +174,7 @@ public class DimService extends Service implements Runnable {
                 setValues(intent.getIntExtra("red", red), intent.getIntExtra("bright", bright),
                         intent.getIntExtra("temp", temp), intent.getBooleanExtra("off", !newValues && off));
                 holdManual();
+                userChanged();
             }
             if (intent.hasExtra("remote")) {
                 remote = intent.getBooleanExtra("remote", false);
@@ -375,7 +379,59 @@ public class DimService extends Service implements Runnable {
         if (t.advancedConfirm) confirmAdvanced();
         setValues(t.red >= 0 ? t.red : red, t.bright >= 0 ? t.bright : bright, t.temp >= 0 ? t.temp : temp, o);
         holdManual();
+        userChanged();
         render();
+    }
+
+    /** A change made by the user here (not the schedule, not the linked app): stamped and mirrored to the linked app. */
+    private void userChanged() {
+        prefs.edit().putLong("link_ts", System.currentTimeMillis()).apply();
+        LinkProvider.push(this);
+    }
+
+    void postLink() {
+        main.post(linkApply);
+    }
+
+    /** Applies the "set" LinkProvider stored. Nothing is pushed back; a manual hold is kept if the values moved. */
+    private void applyLink() {
+        String s = prefs.getString("link_pending", null);
+        long ts = prefs.getLong("link_pending_ts", 0);
+        prefs.edit().remove("link_pending").remove("link_pending_ts").apply();
+        if (s == null || !LinkProvider.newer(ts, prefs.getLong("link_ts", 0))) return;
+        prefs.edit().putLong("link_ts", ts).apply();
+        JSONObject j;
+        try {
+            j = new JSONObject(s);
+        } catch (JSONException e) {
+            return;
+        }
+        // the schedule first: it re-applies the active slot, which the peer's values must then override
+        if (j.has("schedule") && !j.optString("schedule").equals(scheduleJson())) {
+            try {
+                JSONObject body = new JSONObject(j.optString("schedule"));
+                storeSchedule(body.optBoolean("enabled", false), body);
+            } catch (JSONException ignored) {
+            }
+        }
+        int r = red, b = bright, t = temp;
+        boolean o = off;
+        setValues(j.optInt("red", red), j.optInt("bright", bright), j.optInt("temp", temp), j.optBoolean("off", off));
+        if (r != red || b != bright || t != temp || o != off) holdManual();
+    }
+
+    static final class LinkApply implements Runnable {
+        private final DimService service;
+
+        LinkApply(DimService service) {
+            this.service = service;
+        }
+
+        @Override
+        public void run() {
+            service.applyLink();
+            service.render();
+        }
     }
 
     String audioJson() {
@@ -462,6 +518,11 @@ public class DimService extends Service implements Runnable {
      * form is still accepted.
      */
     void applySchedule(boolean enabled, JSONObject body) {
+        storeSchedule(enabled, body);
+        userChanged();
+    }
+
+    private void storeSchedule(boolean enabled, JSONObject body) {
         Object resolved = body.opt("resolved");
         if (resolved == null) resolved = body.opt("slots");
         String normalised;
@@ -670,11 +731,18 @@ public class DimService extends Service implements Runnable {
     }
 
     String scheduleJson() {
+        return scheduleJson(this, prefs);
+    }
+
+    /** From the stored prefs, so LinkProvider can answer while the service is not running. */
+    static String scheduleJson(Context context, SharedPreferences prefs) {
+        seedSchedule(context, prefs);
         try {
-            JSONObject o = new JSONObject().put("enabled", scheduleOn);
-            String v = scheduleValue.trim();
+            JSONObject o = new JSONObject().put("enabled", prefs.getBoolean("schedule_on", false));
+            String resolved = prefs.getString("schedule", "[]");
+            String v = prefs.getString("schedule_value", resolved).trim();
             o.put("value", v.startsWith("{") ? new JSONObject(v) : new JSONArray(v));
-            String r = scheduleResolved.trim();
+            String r = resolved.trim();
             o.put("resolved", r.startsWith("{") ? new JSONObject(r) : new JSONArray(r));
             o.put("slots", r.startsWith("{") ? new JSONArray() : new JSONArray(r)); // older clients
             o.put("transition", prefs.getInt("transition", 30));

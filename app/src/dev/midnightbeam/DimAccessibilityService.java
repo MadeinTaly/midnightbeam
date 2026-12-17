@@ -15,12 +15,14 @@ public class DimAccessibilityService extends AccessibilityService {
         Dbg.on(this);
         Dbg.log("accessibility", "connected");
         refresh();
+        LinkProvider.push(this);
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
         instance = null;
         Dbg.log("accessibility", "disconnected");
+        LinkProvider.push(this);
         DimService dim = DimService.instance; // same process: a service start from the background fails on Android 15+
         if (dim != null) dim.refreshOverlay();
         return super.onUnbind(intent);
