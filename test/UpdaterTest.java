@@ -9,6 +9,11 @@ public class UpdaterTest {
         lt("0.3.0-beta.9", "0.3.0");
         lt("1.9.0", "1.9.1");
         lt("0.3.0-beta.9", "0.3.0-beta.10");
+        lt("1.14.1", "1.15.0");
+        lt("1.9", "1.10");
+        eq("1.10", "1.10.0");
+        lt("1.14.1", "1.14.2");
+        lt("v1.14.1", "v1.15.0-beta.1");
         System.out.println("UpdaterTest ok");
     }
 

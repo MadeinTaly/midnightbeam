@@ -50,7 +50,7 @@ final class SessionScanner extends Thread {
                 break;
             }
         }
-        for (Integer id : attached) audio.session(id, false);
+        for (Integer id : attached) audio.scanned(id, false);
         attached.clear();
     }
 
@@ -75,12 +75,13 @@ final class SessionScanner extends Thread {
             if (p != null) p.destroy();
         }
         for (Integer id : active) {
-            if (attached.add(id)) audio.session(id, true);
+            attached.add(id);
+            audio.scanned(id, true);
         }
         for (Integer id : new HashSet<>(attached)) {
             if (!present.contains(id)) { // the player released it
                 attached.remove(id);
-                audio.session(id, false);
+                audio.scanned(id, false);
             }
         }
     }

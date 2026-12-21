@@ -173,7 +173,7 @@ public class MainActivity extends Activity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (!Compat.isTv(this)) {
+        if (!Compat.isTv(this) && !getIntent().getBooleanExtra("tv", false)) {
             startActivity(new Intent(this, PhoneActivity.class));
             finish();
             return;
@@ -190,7 +190,7 @@ public class MainActivity extends Activity
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(BG);
-        screen.setPadding(dp(36), dp(14), dp(36), dp(12));
+        screen.setPadding(dp(48), dp(24), dp(48), dp(24)); // TV overscan-safe (5%)
         scroll.addView(screen);
 
         LinearLayout page = new LinearLayout(this);
@@ -262,7 +262,7 @@ public class MainActivity extends Activity
         page.addView(side, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f));
 
         remote = new Switch(this);
-        remote.setText(t("Phone remote", "Telecomando"));
+        remote.setText(t("Phone remote", "Telecomando dal telefono"));
         remote.setTextColor(LIGHT);
         remote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         remote.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -726,6 +726,10 @@ public class MainActivity extends Activity
             }
             sleepMins[i] = button(mins);
             sleepMins[i].setText(SLEEP_MINUTES[i] + " min");
+            LinearLayout.LayoutParams ml = (LinearLayout.LayoutParams) sleepMins[i].getLayoutParams();
+            ml.width = 0; // share the narrow column: two WRAP_CONTENT buttons overflow it
+            ml.weight = 1f;
+            if (i % 2 == 1) ml.leftMargin = dp(8);
         }
         sleepFade = new Slider(this, sleep, t("Final fade", "Dissolvenza"), " min", 1, 30, 1,
                 prefs.getInt("sleep_fade", 10));
@@ -920,7 +924,8 @@ public class MainActivity extends Activity
                 : t("Scan with an Android phone to download the app", "Inquadra con un telefono Android per scaricare l'app"),
                 18, LIGHT);
         info.setGravity(Gravity.CENTER_HORIZONTAL);
-        popupBox.addView(info);
+        popupBox.addView(info, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         popupInfo = info;
         popupPin = null;
         popupAddr = null;
@@ -1361,7 +1366,7 @@ public class MainActivity extends Activity
             msg += t(" The system will ask you once to allow it.", " Il sistema ti chiederà una volta di consentirlo.");
         }
         AdvancedAnswer a = new AdvancedAnswer(this, false);
-        advancedDialog = new android.app.AlertDialog.Builder(this)
+        advancedDialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(t("Advanced filter", "Filtro avanzato"))
                 .setMessage(msg)
                 .setPositiveButton(t("Turn on", "Attiva"), a)
@@ -1386,7 +1391,7 @@ public class MainActivity extends Activity
         }
         if (showing || isFinishing() || isDestroyed()) return;
         AdvancedAnswer a = new AdvancedAnswer(this, true);
-        trialDialog = new android.app.AlertDialog.Builder(this)
+        trialDialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(t("Can you see the picture well?", "Vedi bene l'immagine?"))
                 .setMessage(t("Without an answer it goes back to the normal filter in 15 seconds.",
                         "Senza risposta torna al filtro normale tra 15 secondi."))

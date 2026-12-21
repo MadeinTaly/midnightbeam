@@ -50,7 +50,13 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
 
         FrameLayout body = new FrameLayout(this);
         body.setBackgroundColor(BG);
-        web = new WebView(this);
+        try {
+            web = new WebView(this);
+        } catch (RuntimeException e) { // no WebView package installed
+            startActivity(new Intent(this, MainActivity.class).putExtra("tv", true));
+            finish();
+            return;
+        }
         web.setBackgroundColor(BG);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -114,6 +120,11 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null); // retries and device names: not on a destroyed WebView
+        if (web == null) {
+            super.onDestroy();
+            return;
+        }
+        ((ViewGroup) web.getParent()).removeView(web); // destroy() wants it detached
         web.destroy();
         super.onDestroy();
     }
@@ -140,7 +151,6 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
         failed = false;
         error.setVisibility(View.GONE);
         String hash = "#k=" + DimService.pairingKey(prefs) + (select.isEmpty() ? "" : "&dev=" + Uri.encode(select));
-        select = "";
         web.loadUrl(client.origin + "/app.html?r=" + System.currentTimeMillis() + hash);
     }
 
@@ -160,7 +170,10 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
     }
 
     void pageDone() {
-        if (!failed) retries = 0;
+        if (!failed) {
+            retries = 0;
+            select = "";
+        }
     }
 
     /** Links of the page that ask the app for something: midnightbeam-app://overlay, accessibility, scan. */
@@ -212,10 +225,11 @@ public class PhoneActivity extends Activity implements View.OnClickListener, Run
         String id = Devices.addLink(prefs, u);
         setIntent(new Intent());
         if (id == null) return;
-        if (Devices.byId(prefs, id).optString("name").equals(id.substring(0, id.lastIndexOf(':')))) {
+        org.json.JSONObject saved = Devices.byId(prefs, id);
+        if (saved != null && saved.optString("name").equals(id.substring(0, id.lastIndexOf(':')))) {
             int c = id.lastIndexOf(':');
             new Thread(new InfoFetch(this, main, id.substring(0, c), Integer.parseInt(id.substring(c + 1)),
-                    Devices.byId(prefs, id).optString("key"))).start();
+                    saved.optString("key"))).start();
         }
         select = id;
         needsLoad = true;

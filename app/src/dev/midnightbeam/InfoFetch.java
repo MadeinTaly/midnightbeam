@@ -32,8 +32,9 @@ final class InfoFetch implements Runnable {
             activity.deviceNamed(host, port, name);
             return;
         }
+        HttpURLConnection c = null;
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
+            c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
             c.setConnectTimeout(3000);
             c.setReadTimeout(3000);
             c.setRequestProperty("X-Key", key);
@@ -41,11 +42,13 @@ final class InfoFetch implements Runnable {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 byte[] buf = new byte[1024];
                 int n;
-                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                while ((n = in.read(buf)) > 0 && b.size() < 8192) b.write(buf, 0, n);
                 name = new JSONObject(b.toString("UTF-8")).optString("name");
             }
         } catch (Exception e) {
             return;
+        } finally {
+            if (c != null) c.disconnect();
         }
         if (!name.isEmpty()) main.post(this);
     }

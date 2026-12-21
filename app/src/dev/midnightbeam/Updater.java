@@ -220,11 +220,12 @@ final class Updater {
         public void run() {
             PackageInstaller pi = c.getPackageManager().getPackageInstaller();
             int id = -1;
+            PackageInstaller.Session s = null;
             try {
                 PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 sp.setAppPackageName(c.getPackageName());
                 id = pi.createSession(sp);
-                PackageInstaller.Session s = pi.openSession(id);
+                s = pi.openSession(id);
                 HttpURLConnection h = open(url);
                 try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("base.apk", 0, h.getContentLengthLong())) {
                     byte[] buf = new byte[65536];
@@ -233,11 +234,10 @@ final class Updater {
                 } finally {
                     h.disconnect();
                 }
-                // FLAG_MUTABLE (API 31): the installer adds the status extras to this intent
+                // FLAG_MUTABLE is API 31, inlined by javac: the installer adds the status extras to this intent
                 PendingIntent done = PendingIntent.getBroadcast(c, id, new Intent(c, Done.class).putExtra("v", version),
-                        PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000);
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
                 s.commit(done.getIntentSender());
-                s.close();
             } catch (Exception e) {
                 Log.w(TAG, "install failed: " + e);
                 Dbg.log("updater", "install failed: " + e);
@@ -248,6 +248,8 @@ final class Updater {
                     } catch (RuntimeException ignored) {
                     }
                 }
+            } finally {
+                if (s != null) s.close();
             }
         }
     }
@@ -267,14 +269,34 @@ final class Updater {
 
     private static Intent pendingConfirm; // installer confirmation that arrived while no activity of ours was on top
 
+    private static boolean retried; // main thread only: one delayed retry per pending confirmation
+
+    private static final class Retry implements Runnable {
+        private final Context c;
+
+        Retry(Context c) {
+            this.c = c.getApplicationContext();
+        }
+
+        @Override
+        public void run() {
+            if (pendingConfirm != null) showConfirm(c, pendingConfirm);
+        }
+    }
+
     /** Android's install confirmation; from the background it would be blocked, so it waits for check() in onResume. */
     static void showConfirm(Context c, Intent confirm) {
         ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
         ActivityManager.getMyMemoryState(me);
         if (me.importance != ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
             pendingConfirm = confirm;
+            if (!retried) {
+                retried = true;
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Retry(c), 1000);
+            }
             return;
         }
+        retried = false;
         pendingConfirm = null;
         try {
             c.startActivity(confirm);

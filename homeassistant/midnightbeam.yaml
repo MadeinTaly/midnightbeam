@@ -94,6 +94,47 @@ automation:
     actions:
       - action: script.dimmer_apply
 
+  # Sensors -> sliders, only when they differ: otherwise moving one slider would send stale values for the others.
+  - id: midnightbeam_sync
+    alias: MidnightBeam - sync sliders from TV
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - sensor.dimmer_warm_filter
+          - sensor.dimmer_brightness
+          - sensor.dimmer_temperature
+    actions:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('sensor.dimmer_warm_filter') | is_number
+                 and states('sensor.dimmer_warm_filter') | float != states('input_number.dimmer_red') | float(-1) }}
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.dimmer_red }
+            data: { value: "{{ states('sensor.dimmer_warm_filter') | float }}" }
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('sensor.dimmer_brightness') | is_number
+                 and states('sensor.dimmer_brightness') | float != states('input_number.dimmer_brightness') | float(-1) }}
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.dimmer_brightness }
+            data: { value: "{{ states('sensor.dimmer_brightness') | float }}" }
+      # the app allows up to 6500 K, the slider stops at 4000: out of range is left alone
+      - if:
+          - condition: template
+            value_template: >-
+              {{ states('sensor.dimmer_temperature') | is_number
+                 and 1000 <= states('sensor.dimmer_temperature') | float <= 4000
+                 and states('sensor.dimmer_temperature') | float != states('input_number.dimmer_temperature') | float(-1) }}
+        then:
+          - action: input_number.set_value
+            target: { entity_id: input_number.dimmer_temperature }
+            data: { value: "{{ states('sensor.dimmer_temperature') | float }}" }
+
   - id: midnightbeam_poll
     alias: MidnightBeam - poll state
     mode: single
@@ -127,6 +168,10 @@ template:
         unique_id: midnightbeam_brightness
         unit_of_measurement: "%"
         state: "{{ (trigger.to_state.attributes.adb_response | from_json).dimmer_bright }}"
+      - name: Dimmer temperature
+        unique_id: midnightbeam_temperature
+        unit_of_measurement: K
+        state: "{{ (trigger.to_state.attributes.adb_response | from_json).dimmer_temp }}"
     binary_sensor:
       - name: Dimmer active
         unique_id: midnightbeam_active

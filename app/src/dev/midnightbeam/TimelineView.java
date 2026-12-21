@@ -90,6 +90,11 @@ public class TimelineView extends View implements Comparator<JSONObject> {
             if (editable(i) && selTime.equals(slots.get(i).optString("time"))) sel = i;
         }
         if (sel < 0) sel = nextEditable(-1, 1);
+        if (sel < 0 && hasFocus()) {
+            View n = focusSearch(View.FOCUS_DOWN);
+            if (n == null || n == this) n = focusSearch(View.FOCUS_UP);
+            if (n != null && n != this) n.requestFocus();
+        }
         setFocusable(sel >= 0);
         invalidate();
     }

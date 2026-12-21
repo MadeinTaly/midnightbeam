@@ -21,7 +21,9 @@ if [ -n "${ANDROID_JAR:-}" ]; then
     case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) SEP=";" ;; esac
     OUT2=$(mktemp -d)
     trap 'rm -rf "$OUT" "$OUT2"' EXIT
-    javac -nowarn -Xlint:-options -bootclasspath "$ANDROID_JAR" -source 8 -target 8 -d "$OUT2" $(find app/src -name '*.java') test/UpdaterTest.java test/LinkTest.java
+    javac -nowarn -Xlint:-options -bootclasspath "$ANDROID_JAR" -source 8 -target 8 -d "$OUT2" $(find app/src -name '*.java') test/UpdaterTest.java test/LinkTest.java test/DevicesTest.java test/WebhookTest.java
     java -cp "$OUT2${SEP}$ANDROID_JAR" dev.midnightbeam.UpdaterTest
     java -cp "$OUT2${SEP}$ANDROID_JAR" dev.midnightbeam.LinkTest
+    java -cp "$OUT2${SEP}$ANDROID_JAR" dev.midnightbeam.DevicesTest
+    java -cp "$OUT2${SEP}$ANDROID_JAR" dev.midnightbeam.WebhookTest
 fi

@@ -79,7 +79,28 @@ final class Finder implements Runnable {
 
     /** True if host:port answers /api/info to this key with exactly this device id. */
     static boolean verify(String host, int port, String key, String id) {
-        return id.equals(infoId(host, port, key, 1500, 2000));
+        return isTv(host, port) && id.equals(infoId(host, port, key, 1500, 2000));
+    }
+
+    /** True if host:port answers a keyless /api/info like a MidnightBeam TV: 403 {"error":"pairing key"}. */
+    private static boolean isTv(String host, int port) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/api/info").openConnection();
+            c.setConnectTimeout(800);
+            c.setReadTimeout(1500);
+            if (c.getResponseCode() != 403) return false;
+            try (java.io.InputStream in = c.getErrorStream()) {
+                if (in == null) return false;
+                byte[] buf = new byte[256];
+                int n = in.read(buf);
+                return n > 0 && new String(buf, 0, n, "UTF-8").equals("{\"error\":\"pairing key\"}");
+            }
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     /** Device id in host:port's /api/info answer to this key ("" if it has none), null if it is not a 200 info JSON. */
@@ -116,6 +137,7 @@ final class Finder implements Runnable {
                 continue; // nothing listening there
             }
             // not any server answering 200: an info JSON, and from the same device when its network id is known
+            if (!isTv(host, port)) continue; // the key goes only to a MidnightBeam TV
             String id = infoId(host, port, key, 800, 1500);
             if (id != null && (did == null || did.isEmpty() || did.equals(id))) found.compareAndSet(null, host);
         }

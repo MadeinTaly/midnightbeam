@@ -36,6 +36,7 @@ final class AudioFx {
      */
     private static int SESSION = -2;
 
+    private boolean closed; // the service is gone: nothing may be attached again
     private final AudioManager audioManager;
     private final Context context;
 
@@ -87,13 +88,18 @@ final class AudioFx {
 
     /** Creates and applies the effects when audio is on, releases them when it is off. */
     synchronized void refresh() {
-        if (enabled() && supported()) {
+        if (!closed && enabled() && supported()) {
             create();
             for (Integer id : open) if (!sessions.containsKey(id)) attach(id);
             applySaved();
         } else {
             release();
         }
+    }
+
+    synchronized void close() {
+        closed = true;
+        release();
     }
 
     synchronized void release() {
@@ -225,11 +231,18 @@ final class AudioFx {
     synchronized void session(int id, boolean opened) {
         if (opened) {
             open.add(id);
-            if (enabled() && supported() && !sessions.containsKey(id)) attach(id);
+            if (!closed && enabled() && supported() && !sessions.containsKey(id)) attach(id);
         } else {
             open.remove(id);
             detach(id);
         }
+    }
+
+    /** A session found by SessionScanner: never touches the ones players announced. */
+    synchronized void scanned(int id, boolean on) {
+        if (open.contains(id)) return;
+        if (!on) detach(id);
+        else if (!closed && enabled() && supported() && !sessions.containsKey(id)) attach(id);
     }
 
     private void attach(int id) {

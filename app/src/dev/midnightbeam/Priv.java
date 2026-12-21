@@ -1,12 +1,15 @@
 package dev.midnightbeam;
 
 import android.content.Context;
+import android.os.Looper;
 import android.provider.Settings;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.ArrayDeque;
 import java.util.Locale;
 
@@ -181,10 +184,56 @@ final class Priv {
         if (port <= 0) port = number(prop("persist.adb.tcp.port"));
         if (port > 0) return port;
         try {
-            if (Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1) return 5555;
+            if (Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1 && listens5555()) return 5555;
         } catch (RuntimeException ignored) {
         }
         return 0;
+    }
+
+    private static volatile boolean listening = true; // until the first probe, as before: the advanced filter must not drop at boot
+    private static volatile long probedAt;
+    private static volatile boolean probing;
+
+    /** ADB_ENABLED alone does not mean the TCP port is open. Sockets are banned on the UI thread: there it answers from the last probe. */
+    private static boolean listens5555() {
+        if (System.currentTimeMillis() - probedAt > 5000) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (!probing) {
+                    probing = true;
+                    new Thread(new Probe(), "midnightbeam-adbprobe").start();
+                }
+            } else {
+                probe();
+            }
+        }
+        return listening;
+    }
+
+    private static void probe() {
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress("127.0.0.1", 5555), 300);
+            listening = true;
+        } catch (IOException e) {
+            listening = false;
+        } finally {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
+        }
+        probedAt = System.currentTimeMillis();
+    }
+
+    static final class Probe implements Runnable {
+        @Override
+        public void run() {
+            try {
+                probe();
+            } finally {
+                probing = false;
+            }
+        }
     }
 
     static boolean adbAuthRequired() {

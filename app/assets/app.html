@@ -24,11 +24,11 @@
       --font-display: "Bungee", Impact, sans-serif; --font-body: "Chivo", "Segoe UI", Roboto, system-ui, sans-serif; --font-figure: "Silkscreen", ui-monospace, monospace; --font-number: "Silkscreen Digits", "Chivo", sans-serif;
       --radius: 4px; --bar: 2px; --off: 5px;
       --shadow: var(--off) var(--off) 0 var(--accent-2); --shadow-press: 2px 2px 0 var(--accent-2);
-      --dur: 120ms; --ease: cubic-bezier(.2, .8, .2, 1);
+      --veil: rgba(24, 8, 11, .82); --dur: 120ms; --ease: cubic-bezier(.2, .8, .2, 1);
       color-scheme: dark;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; background: var(--paper); color: var(--ink); overflow-x: clip; }
+    html, body { margin: 0; background: var(--paper); color: var(--ink); overflow-x: hidden; overflow-x: clip; }
     body {
       font-family: var(--font-body); line-height: 1.5;
       -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
@@ -41,13 +41,17 @@
     .hidden { display: none !important; }
     svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; flex-shrink: 0; }
 
-    .view { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 104px); }
+    .view { max-width: 560px; margin: 0 auto; padding: 18px 16px 104px;
+      padding: calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 104px) calc(env(safe-area-inset-left) + 16px); }
     .top { display: flex; align-items: center; gap: 12px; min-height: 52px; margin-bottom: 16px; }
     .top h1, #sheet h2, .welcome-txt h1 { text-wrap: balance; }
     .top h1 { flex: 1; min-width: 0; margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; text-transform: uppercase; line-height: 1.02; overflow-wrap: break-word;
       text-shadow: -2px 0 0 var(--accent-2), 2px 0 0 var(--accent); }
     .icon-btn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--radius); color: var(--ink); border: var(--bar) solid transparent; }
     .icon-btn:active { background: var(--paper-3); }
+    .icon-btn.armed { background: var(--accent-2); color: #fff; border-color: var(--ink); }
+    .item.active .icon-btn { color: var(--accent-ink); }
+    .item.active .icon-btn:active { background: var(--accent-ink); color: var(--accent); }
     .wordmark { font-family: var(--font-display); font-weight: 400; text-transform: uppercase; letter-spacing: 0; line-height: 1.02;
       text-shadow: -2px 0 0 var(--accent-2), 2px 0 0 var(--accent); }
     .top h1 .wordmark { font-size: 1.45rem; }
@@ -57,37 +61,42 @@
     .stack > * + * { margin-top: 14px; }
     .muted { color: var(--muted); }
     .small { font-size: .875rem; }
-    .dot { display: none; }
     .status-on { color: var(--accent); font-weight: 700; }
 
     /* power button: the press surface, square */
     .power { width: 56px; height: 56px; border-radius: var(--radius); display: grid; place-items: center; flex-shrink: 0;
       background: var(--paper-3); color: var(--ink); border: var(--bar) solid var(--ink); box-shadow: var(--shadow);
-      transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-    .power:active { translate: 3px 3px; box-shadow: var(--shadow-press); }
+      transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+    .power:active { transform: translate(3px, 3px); box-shadow: var(--shadow-press); }
+    .power:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: var(--shadow); }
     .power.on { background: var(--accent); color: var(--accent-ink); }
     .power svg.i { width: 26px; height: 26px; stroke-width: 2.4; }
 
     /* device card on home */
     .device { display: flex; align-items: center; gap: 14px; }
-    .device-ic { width: 44px; height: 44px; display: grid; place-items: center; color: var(--accent); }
+    .device-ic { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; color: var(--accent); }
     .device-ic svg.i { width: 32px; height: 32px; }
     .device-txt { flex: 1; min-width: 0; text-align: left; }
-    .device-name { font-size: 1.15rem; font-weight: 900; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .device-name { display: block; font-size: 1.15rem; font-weight: 900; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .preview { position: relative; margin-top: 16px; border-radius: var(--radius); border: var(--bar) solid var(--ink); overflow: hidden; aspect-ratio: 16 / 9; background: var(--paper); }
     .preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .preview .tint { position: absolute; inset: 0; transition: background-color .25s; pointer-events: none; }
     .pv-chip { margin: 8px 2px 0; font-size: .8rem; color: var(--muted); text-align: center; }
     #h-dev-status { display: flex; align-items: center; white-space: nowrap; font-size: .8rem; }
     #h-dev-status .st-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #h-dev-status.wrap { white-space: normal; }
+    #h-dev-status.wrap .st-txt { overflow: visible; }
     .mode-tag { flex: none; margin-left: 5px; padding: 0 4px; font-family: "Silkscreen", monospace; font-size: .5rem; letter-spacing: 0; line-height: 1.7; vertical-align: 1px; background: var(--paper-3); color: var(--ink-2); }
     .mode-tag.adv { background: var(--accent); color: var(--accent-ink); }
     .mode-tag.fail { background: var(--accent-2); color: #fff; }
+    .mode-tag[role=button] { position: relative; }
+    .mode-tag[role=button]::after { content: ""; position: absolute; inset: -14px -8px; }
     .preview { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 
     /* scenes row: square keys, the chosen one lit like a cursor */
     .scenes { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 10px; margin: 16px -2px 0; scrollbar-width: none; }
     .scenes::-webkit-scrollbar { display: none; }
+    .scenes.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
     .scene { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 72px; }
     .scene .ring { width: 64px; height: 64px; border-radius: var(--radius); display: grid; place-items: center; background: var(--paper-3); border: var(--bar) solid var(--rule); color: var(--ink); }
     .scene .ring svg.i { filter: drop-shadow(1px 1px 0 var(--paper)) drop-shadow(-1px -1px 0 var(--paper)); }
@@ -109,11 +118,11 @@
     input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 0; border: var(--bar) solid var(--rule);
       background: linear-gradient(90deg, transparent var(--p), var(--paper) var(--p)), var(--spec); }
     input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 2px;
-      background: var(--thumb, var(--ink)); border: var(--bar) solid var(--ink); box-shadow: 3px 3px 0 var(--accent-2); }
+      background: var(--thumb, var(--ink)); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--accent-2); }
     input[type=range]:active::-webkit-slider-thumb { box-shadow: 1px 1px 0 var(--accent-2); }
     input[type=range]::-moz-range-track { height: 12px; background: var(--paper); border: var(--bar) solid var(--rule); }
     input[type=range]::-moz-range-progress { height: 12px; background: var(--spec); }
-    input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: var(--bar) solid var(--ink); border-radius: 2px; background: var(--thumb, var(--ink)); }
+    input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 3px solid var(--ink); border-radius: 2px; background: var(--thumb, var(--ink)); }
     input[type=range]:focus-visible { outline-offset: 2px; }
 
     .row-link { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; min-height: 48px; }
@@ -142,7 +151,8 @@
     .thumb { width: 84px; height: 64px; border-radius: 2px; flex-shrink: 0; display: grid; place-items: center; color: var(--ink); position: relative; overflow: hidden; border: var(--bar) solid var(--ink); }
     .thumb svg.i { width: 30px; height: 30px; filter: drop-shadow(1px 1px 0 var(--paper)); }
     .thumb.dashed { background: transparent; border: var(--bar) dashed var(--rule); color: var(--muted); }
-    .item .grow { flex: 1; min-width: 0; }
+    .item .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .item .dev-ic { width: 44px; }
     .item .t { font-weight: 900; font-size: 1.05rem; letter-spacing: -.01em; }
     .item .d { color: var(--muted); font-size: .875rem; }
     .radio { width: 24px; height: 24px; border-radius: 0; border: var(--bar) solid var(--muted); display: grid; place-items: center; flex-shrink: 0; }
@@ -153,10 +163,10 @@
     .add-ic { width: 44px; height: 44px; border-radius: var(--radius); display: grid; place-items: center; background: var(--paper-3); border: var(--bar) solid var(--rule); color: var(--ink); flex-shrink: 0; margin: 6px; }
 
     /* buttons: the press surface */
-    .btn { text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; padding: 0 16px;
+    .btn { text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 54px; padding: 8px 16px;
       border-radius: var(--radius); border: var(--bar) solid var(--ink); font-weight: 700; font-size: 1.05rem; box-shadow: var(--shadow);
-      transition: translate var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-    .btn:active { translate: 3px 3px; box-shadow: var(--shadow-press); }
+      transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+    .btn:active { transform: translate(3px, 3px); box-shadow: var(--shadow-press); }
     .btn-grad { background: var(--accent); color: var(--accent-ink); }
     .btn-soft { background: transparent; color: var(--ink); }
     .btn-danger { background: transparent; color: var(--accent-2-ink); border-color: var(--accent-2); box-shadow: none; }
@@ -168,7 +178,7 @@
     .field { display: block; width: 100%; min-height: 52px; padding: 12px 14px; border-radius: 0; border: var(--bar) solid var(--muted); background: var(--paper); }
     .field:focus-visible { outline-offset: 0; border-color: var(--accent); }
     .switch { position: relative; width: 56px; height: 30px; flex-shrink: 0; }
-    .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+    .switch input { position: absolute; opacity: 0; top: -8px; left: -4px; width: calc(100% + 8px); height: calc(100% + 16px); margin: 0; cursor: pointer; }
     .switch span { position: absolute; inset: 0; border-radius: 2px; background: var(--paper-3); border: var(--bar) solid var(--rule); pointer-events: none; }
     .switch span::before { content: ""; position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 1px; background: var(--muted); transition: transform var(--dur) var(--ease); }
     .switch input:checked + span { background: var(--accent-2); border-color: var(--ink); }
@@ -215,17 +225,17 @@
 
     /* bottom navigation: a solid bar, the current tab lit gold under a top bar */
     #tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-around;
-      padding: 0 8px calc(env(safe-area-inset-bottom) + 6px); background: var(--paper); border-top: var(--bar) solid var(--rule); }
+      padding: 0 8px 6px; padding: 0 calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px) calc(env(safe-area-inset-left) + 8px); background: var(--paper); border-top: var(--bar) solid var(--rule); }
     #tabs button { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 6px; color: var(--muted); font-family: var(--font-figure); font-size: .7rem; border-top: 3px solid transparent; margin-top: -2px; }
     #tabs button[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
 
     /* bottom sheet */
-    #sheet-wrap { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 82%, transparent); display: flex; align-items: flex-end; justify-content: center; }
+    #sheet-wrap { position: fixed; inset: 0; z-index: 20; background: var(--veil); display: flex; align-items: flex-end; justify-content: center; }
     #sheet { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--paper-2); border-radius: var(--radius) var(--radius) 0 0; border: var(--bar) solid var(--ink); border-bottom: 0;
       padding: 10px 18px calc(env(safe-area-inset-bottom) + 22px); }
     #sheet .grab { width: 44px; height: 4px; background: var(--rule); margin: 0 auto 16px; }
     #sheet h2 { margin: 0 0 14px; font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; text-transform: uppercase; line-height: 1.05; overflow-wrap: break-word; }
-    #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); z-index: 30;
+    #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 96px); transform: translateX(-50%); z-index: 30; width: max-content; max-width: calc(100vw - 32px); text-align: center; pointer-events: none;
       background: var(--accent); color: var(--accent-ink); padding: 10px 18px; border: var(--bar) solid var(--ink); border-radius: var(--radius); font-size: .9rem; font-weight: 700; box-shadow: var(--shadow); }
     ol.steps { padding-left: 20px; margin: 0; color: var(--ink-2); } ol.steps li + li { margin-top: 6px; }
 
@@ -235,7 +245,21 @@
       --dr-ink: var(--ink); --dr-muted: var(--muted); --dr-accent: var(--accent);
       --dr-accent-soft: var(--paper-3); --dr-accent-ink: var(--accent-ink); --dr-focus: var(--focus);
       --dr-danger: var(--accent-2-ink); --dr-border: var(--rule); --dr-shadow: var(--shadow);
-      --dr-overlay: color-mix(in srgb, var(--paper) 82%, transparent); --dr-now: var(--accent-2);
+      --dr-overlay: var(--veil); --dr-now: var(--accent-2);
+    }
+    @media (max-width: 400px) {
+      .view { padding-left: 12px; padding-right: 12px; padding-left: calc(env(safe-area-inset-left) + 12px); padding-right: calc(env(safe-area-inset-right) + 12px); }
+      .device { gap: 10px; }
+      .device-ic { width: 36px; height: 36px; }
+      .device-ic svg.i { width: 28px; height: 28px; }
+      .power { width: 52px; height: 52px; }
+    }
+    @media (max-height: 420px) {
+      .view { padding-top: 10px; padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: 72px; padding-bottom: calc(env(safe-area-inset-bottom) + 72px); }
+      .top { min-height: 44px; margin-bottom: 10px; }
+      #tabs button { flex-direction: row; justify-content: center; gap: 8px; max-width: 170px; padding: 6px 0; }
+      #toast { bottom: 64px; bottom: calc(env(safe-area-inset-bottom) + 64px); }
+      .hero { width: min(36vh, 300px); }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
   </style>
@@ -244,6 +268,7 @@
 
 <!-- Welcome: shown on the first start -->
 <section id="v-welcome" class="view hidden">
+  <button id="w-back" class="link-btn hidden" type="button" style="align-self:flex-start"><span data-icon="back"></span><span data-t="back"></span></button>
   <div class="hero"><img src="/icon-512.png" alt=""></div>
   <div class="welcome-txt">
     <h1><span class="wordmark">MidnightBeam</span></h1>
@@ -557,6 +582,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       schedSub: 'The device changes setting by itself, even with the phone off. Changes are saved automatically.',
       weekMode: 'Days', weekDaily: 'Same every day', weekWeekly: 'Per weekday', transition: 'Transition', trOff: 'Off',
       transitionHelp: 'Values glide gradually into the next slot. A manual change lasts until the next slot.',
+      badWebhook: 'The webhook address is not valid', tooManyDays: 'Too many saved days: delete one first (max 20)',
       saving: 'Saving…', saved: 'Saved', error: 'Error, not saved',
       models: { off: 'Off', soft: 'Soft', evening: 'Relax', cinema: 'Movie', night: 'Night', deep: 'Deep night', custom: 'Custom', sleep: 'Sleep (experimental)' },
       desc: { soft: 'A light touch of warmth.', evening: 'Warm and calm, for the evening.', cinema: 'Reduced blue light, still bright enough for films.', night: 'Very warm and dim.', deep: 'Darkest and reddest.' },
@@ -575,8 +601,8 @@ import drIcons from '/dayrhythm/icons/index.js';
       home: 'Home', devices: 'Dispositivi', scenes: 'Scene', settings: 'Impostazioni', updCheck: 'Controlla aggiornamenti all’avvio', updBeta: 'Aggiornamenti beta', updStays: 'Resta su questa beta finché non esce una stabile più nuova', back: 'Indietro', power: 'Filtro acceso / spento',
       red: 'Filtro caldo', bright: 'Luminosità', temp: 'Temperatura colore', schedTitle: 'Programmazione',
       advTitle: 'Filtro avanzato', advSub: 'Neri veri: il TV filtra a livello di sistema invece che con un velo',
-      advFoundSu: 'Questo device ha l’accesso root (su): può filtrare l’immagine a livello di sistema, con neri veri.',
-      advFoundAdb: 'Questo device ha l’accesso ADB locale: può filtrare l’immagine a livello di sistema, con neri veri.', advLater: 'Non ora',
+      advFoundSu: 'Questo dispositivo ha l’accesso root (su): può filtrare l’immagine a livello di sistema, con neri veri.',
+      advFoundAdb: 'Questo dispositivo ha l’accesso ADB locale: può filtrare l’immagine a livello di sistema, con neri veri.', advLater: 'Non ora',
       tagVeil: 'VELO', tagAdv: 'AVANZATO', tagFail: 'AVANZATO ✕', modeFail: 'Filtro avanzato non riuscito: è attivo il velo',
       advText: 'Il TV filtra l’immagine a livello di sistema invece che con un velo: neri veri. La luminosità non scende sotto il 30%; spegnendo o riavviando il TV si azzera.',
       advOn: 'Attiva', advTrial: 'L’immagine si vede bene? Conferma entro 15 secondi, altrimenti torna il velo.', advKeep: 'Mantieni', advBack: 'Torna indietro', advCancel: 'Annulla',
@@ -614,6 +640,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       schedSub: 'Il dispositivo cambia impostazione da solo, anche col telefono spento. Le modifiche si salvano automaticamente.',
       weekMode: 'Giorni', weekDaily: 'Uguale ogni giorno', weekWeekly: 'Per giorno', transition: 'Transizione', trOff: 'Nessuna',
       transitionHelp: 'I valori scivolano gradualmente verso la fascia successiva. Una modifica manuale dura fino alla fascia successiva.',
+      badWebhook: 'L’indirizzo del webhook non è valido', tooManyDays: 'Troppe giornate salvate: eliminane una (max 20)',
       saving: 'Salvataggio…', saved: 'Salvato', error: 'Errore, non salvato',
       models: { off: 'Spento', soft: 'Tenue', evening: 'Relax', cinema: 'Film', night: 'Notte', deep: 'Notte fonda', custom: 'Personalizzato', sleep: 'Spegnimento (sperimentale)' },
       desc: { soft: 'Un tocco di calore.', evening: 'Caldo e rilassante, per la sera.', cinema: 'Meno luce blu, ma luminoso abbastanza per i film.', night: 'Molto caldo e attenuato.', deep: 'Il più scuro e rosso.' },
@@ -658,7 +685,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     }).then(function (r) {
       var moved = r.headers.get('X-Moved-To');
       if (moved && dev) deviceMoved(dev, moved);
-      if (!r.ok) { var e = new Error(r.status); e.status = r.status; throw e; }
+      if (!r.ok) { var e = new Error(r.status); e.status = r.status; return r.json().then(function (j) { e.code = j && j.error; throw e; }, function () { throw e; }); }
       return r.json();
     }).then(function (j) {
       clearTimeout(t);
@@ -686,7 +713,7 @@ import drIcons from '/dayrhythm/icons/index.js';
   }
 
   var toastT = null;
-  function toast(s) { var t = $('toast'); t.textContent = s; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('hidden'); }, 2600); }
+  function toast(s) { var t = $('toast'); t.textContent = s; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('hidden'); }, Math.min(7000, 2000 + 40 * s.length)); }
 
   // ---- Scenes (filter settings) ----
   var MODELS = [
@@ -737,7 +764,7 @@ import drIcons from '/dayrhythm/icons/index.js';
   function same(s, st) { return st && st.on && st.red === s.red && st.bright === s.bright && st.temp === s.temp; }
 
   // ---- State of the shown device ----
-  var state = null, reach = 'checking', pending = null;
+  var state = null, reach = 'checking', pending = null, held = null;
   function setRange(id, v) { var r = $(id); r.value = v; paintRange(r); }
   // What each filter slider does, as colours from its minimum to its maximum (temp: blackbody 1000 K to 4000 K).
   var SPECTRA = { red: ['#8a7466', '#c4402f', '#e0262b'], bright: ['#2a1d1f', '#8f8379', '#f3eee4'],
@@ -775,10 +802,11 @@ import drIcons from '/dayrhythm/icons/index.js';
     $('h-dev-ic').innerHTML = icon(devType(cur));
     $('h-dev-name').textContent = devName(cur);
     var st = $('h-dev-status');
+    st.classList.toggle('wrap', !!cur && reach === 'key');
     if (!cur) st.innerHTML = '<span class="muted">' + localLabel() + (state ? ' · ' + (state.on ? L.filterOn : L.filterOff) : '') + '</span>';
-    else if (reach === 'ok') st.innerHTML = '<span class="dot on"></span>' + (state && state.on ? '<span class="status-on">' + L.filterOn + '</span>' : '<span class="muted">' + L.filterOff + '</span>');
-    else if (reach === 'key') st.innerHTML = '<span class="dot"></span><span class="muted">' + L.keyChanged + '</span>';
-    else if (reach === 'down') st.innerHTML = '<span class="dot"></span><span class="muted">' + L.offline + '</span>';
+    else if (reach === 'ok') st.innerHTML = (state && state.on ? '<span class="status-on">' + L.filterOn + '</span>' : '<span class="muted">' + L.filterOff + '</span>');
+    else if (reach === 'key') st.innerHTML = '<span class="muted">' + L.keyChanged + '</span>';
+    else if (reach === 'down') st.innerHTML = '<span class="muted">' + L.offline + '</span>';
     else st.innerHTML = '<span class="muted">' + L.checking + '</span>';
     if (syncOn() && devices.length) st.innerHTML += '<span class="muted"> · ' + L.syncOn + '</span>';
     modeTag(st);
@@ -787,7 +815,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     $('perm-banner').classList.toggle('hidden', !!cur || app.overlay);
   }
   function show(s) {
-    state = s; reach = 'ok';
+    state = s; reach = 'ok'; held = null;
     // this phone could not draw the filter: the permission was revoked or never given
     if (!cur && s.blocked && app.overlay !== false) { app.overlay = false; loadApp(); }
     if (typeof s.minute === 'number') {
@@ -833,7 +861,10 @@ import drIcons from '/dayrhythm/icons/index.js';
     var txt = !s.advanced ? L.tagVeil : s.advancedLastOk === false ? L.tagFail : L.tagAdv;
     var can = s.advancedMethod === 'su' || s.advancedMethod === 'adb';
     st.insertAdjacentHTML('beforeend', '<span class="mode-tag' + cls + '"' + (can ? ' id="h-mode" role="button" tabindex="0"' : '') + '>' + txt + '</span>');
-    if (can) $('h-mode').onclick = function (e) { e.stopPropagation(); toggleMode(state, cur); };
+    if (can) {
+      $('h-mode').onclick = function (e) { e.stopPropagation(); toggleMode(state, cur); };
+      $('h-mode').onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleMode(state, cur); } };
+    }
   }
   function advancedAvailable(s) { return !!s && (s.advancedMethod === 'su' || s.advancedMethod === 'adb'); }
   function toggleMode(s, id) {
@@ -884,7 +915,10 @@ import drIcons from '/dayrhythm/icons/index.js';
   setInterval(tickSleep, 1000);
   function sleepPost(body) {
     var id = cur;
-    return api('/api/sleep', body).then(function (s) { if (id === cur) show(s); }, function (e) { if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
+    return api('/api/sleep', body).then(function (s) { if (id === cur) show(s); }, function (e) {
+      if (e && e.code === 'bad webhook') { toast(L.badWebhook); refresh(); return; } // the device answered: not an outage
+      if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable);
+    });
   }
   $('h-sleep-row').addEventListener('click', function () {
     if (guard()) return;
@@ -894,7 +928,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       '<label class="small muted" for="sl-fade">' + L.sleepFade + '</label><select class="field" id="sl-fade"></select>' +
       '<label class="small muted" for="sl-power">' + L.sleepPower + '</label><select class="field" id="sl-power">' +
       ['none', 'box', 'tv', 'both'].map(function (p) { return '<option value="' + p + '">' + L['pw' + p.charAt(0).toUpperCase() + p.slice(1)] + '</option>'; }).join('') + '</select>' +
-      '<label class="small muted" for="sl-hook">' + L.sleepWebhook + '</label><input class="field" id="sl-hook" type="url" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://homeassistant.local:8123/api/webhook/..."><p class="small muted" style="margin:-8px 0 0">' + L.sleepWebhookHint + '</p>' +
+      '<label class="small muted" for="sl-hook">' + L.sleepWebhook + '</label><input class="field" id="sl-hook" type="url" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://homeassistant.local:8123/api/webhook/..."><p class="small muted" style="margin:6px 0 0">' + L.sleepWebhookHint + '</p>' +
       '<p class="small muted" style="margin:0">' + L.sleepNote + '</p></div>');
     Array.prototype.forEach.call($('sheet').querySelectorAll('[data-m]'), function (b) {
       b.onclick = function () { sleepPost({ minutes: +b.getAttribute('data-m') }); };
@@ -925,6 +959,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       // the same revision answered at once: the device does not hold the request, do not ask again right away
       again(s.rev && (s.rev !== sent || Date.now() - t0 > 1000) ? 0 : 3000);
       if (id === cur && !pending && !setting) show(s);
+      else if (id === cur && state) { state.rev = s.rev; held = s; } // not shown now: kept, and shown when the change in flight is done
     }, function (e) {
       if (n !== watchN) return;
       watchFails++;
@@ -940,20 +975,23 @@ import drIcons from '/dayrhythm/icons/index.js';
   function setValues(v) {
     broadcast('/api/set', v);
     var n = ++setSeq, id = cur; setting++;
-    return api('/api/set', v).then(function (s) { setting--; if (n === setSeq && id === cur) show(s); },
-      function (e) { setting--; if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); });
+    return api('/api/set', v).then(function (s) { setting--; if (n === setSeq && id === cur) show(s); release(id); },
+      function (e) { setting--; if (id === cur) fail(e); toast(e && e.status === 403 ? L.keyChanged : L.unreachable); release(id); });
   }
+  function release(id) { if (held && !pending && !setting && id === cur) show(held); }
 
+  var dirty = {};
   ['r-red', 'r-bright', 'r-temp'].forEach(function (id) {
     $(id).addEventListener('input', function () {
-      if (guard()) { if (state) { setRange('r-red', state.red); setRange('r-bright', state.bright); setRange('r-temp', state.temp); labels(); } return; }
+      if (guard()) { dirty = {}; if (state) { setRange('r-red', state.red); setRange('r-bright', state.bright); setRange('r-temp', state.temp); labels(); } return; }
       paintRange($(id)); labels();
       if (state) state.on = true;
       preview(); renderSceneRow();
+      dirty[id.slice(2)] = +$(id).value; // only what was moved: the device may hold a value the slider cannot show (temp above 4000 K)
       clearTimeout(pending);
       pending = setTimeout(function () {
-        pending = null;
-        setValues({ on: true, red: +$('r-red').value, bright: +$('r-bright').value, temp: +$('r-temp').value });
+        var v = dirty; dirty = {}; v.on = true; pending = null;
+        setValues(v);
       }, 120);
     });
   });
@@ -974,12 +1012,19 @@ import drIcons from '/dayrhythm/icons/index.js';
     setValues({ on: true, red: s.red, bright: s.bright, temp: s.temp });
   }
   function renderSceneRow() {
-    var box = $('h-scenes'); box.innerHTML = '';
+    var box = $('h-scenes'), fi = Array.prototype.indexOf.call(box.children, document.activeElement); box.innerHTML = '';
     var live = state ? { on: state.on, red: +$('r-red').value, bright: +$('r-bright').value, temp: +$('r-temp').value } : null;
     allScenes().forEach(function (s) { var b = sceneButton(s); b.setAttribute('aria-pressed', String(!!same(s, live))); box.appendChild(b); });
+    if (fi >= 0 && box.children[fi]) box.children[fi].focus(); // the rebuild must not drop keyboard focus
+    scenesFade();
   }
+  // a soft edge on the right while more scenes wait off screen
+  function scenesFade() { var b = $('h-scenes'); if (!b.clientWidth) return; b.classList.toggle('more', b.scrollWidth - b.clientWidth - b.scrollLeft > 4); }
+  $('h-scenes').addEventListener('scroll', scenesFade);
+  window.addEventListener('resize', scenesFade);
 
   // ---- Scenes list ----
+  var delArm = '', delArmT = null;
   function renderScenes() {
     var box = $('s-list'); box.innerHTML = '';
     allScenes().forEach(function (s) {
@@ -991,7 +1036,17 @@ import drIcons from '/dayrhythm/icons/index.js';
       row.appendChild(main);
       if (s.custom) {
         var del = el('button', 'icon-btn', icon('trash')); del.type = 'button'; del.setAttribute('aria-label', L.deleteScene);
-        del.onclick = function () { store('mb_scenes', JSON.stringify(custom().filter(function (c) { return c.id !== s.id; }))); renderScenes(); renderSceneRow(); };
+        if (delArm === s.id) { del.classList.add('armed'); del.setAttribute('aria-label', L.removeAgain); }
+        del.onclick = function () {
+          if (delArm !== s.id) {
+            delArm = s.id; clearTimeout(delArmT); delArmT = setTimeout(function () { delArm = ''; if (view === 'scenes') renderScenes(); }, 3000);
+            renderScenes(); toast(L.removeAgain);
+            var b = document.querySelector('#s-list .icon-btn.armed'); if (b) b.focus();
+            return;
+          }
+          delArm = ''; clearTimeout(delArmT);
+          store('mb_scenes', JSON.stringify(custom().filter(function (c) { return c.id !== s.id; }))); renderScenes(); renderSceneRow();
+        };
         row.appendChild(del);
       }
       row.appendChild(el('span', 'radio' + (on ? ' on' : ''), on ? icon('check') : ''));
@@ -1003,11 +1058,11 @@ import drIcons from '/dayrhythm/icons/index.js';
   }
   function sceneSheet() {
     var s = openSheet('<h2>' + L.newScene + '</h2><div class="stack">' +
-      '<input class="field" id="sn-name" maxlength="24" placeholder="' + L.sceneName + '">' +
-      '<div class="card slider-card"><span class="ic ic-red">' + icon('sun') + '</span><span class="lbl">' + L.red + '</span><span class="val" id="sn-rv"></span><input id="sn-red" type="range" min="0" max="100" step="5"></div>' +
-      '<div class="card slider-card"><span class="ic ic-cream">' + icon('bright') + '</span><span class="lbl">' + L.bright + '</span><span class="val" id="sn-bv"></span><input id="sn-bright" type="range" min="5" max="100" step="5"></div>' +
-      '<div class="card slider-card"><span class="ic ic-amber">' + icon('thermo') + '</span><span class="lbl">' + L.temp + '</span><span class="val" id="sn-tv"></span><input id="sn-temp" type="range" min="1000" max="4000" step="100"></div>' +
-      '<button class="btn btn-grad" id="sn-save" type="button">' + L.save + '</button></div>');
+      '<input class="field" id="sn-name" maxlength="24" aria-label="' + L.sceneName + '" placeholder="' + L.sceneName + '">' +
+      '<div class="card slider-card"><span class="ic ic-red">' + icon('sun') + '</span><label class="lbl" for="sn-red">' + L.red + '</label><span class="val" id="sn-rv"></span><input id="sn-red" type="range" min="0" max="100" step="5"></div>' +
+      '<div class="card slider-card"><span class="ic ic-cream">' + icon('bright') + '</span><label class="lbl" for="sn-bright">' + L.bright + '</label><span class="val" id="sn-bv"></span><input id="sn-bright" type="range" min="5" max="100" step="5"></div>' +
+      '<div class="card slider-card"><span class="ic ic-amber">' + icon('thermo') + '</span><label class="lbl" for="sn-temp">' + L.temp + '</label><span class="val" id="sn-tv"></span><input id="sn-temp" type="range" min="1000" max="4000" step="100"></div>' +
+      '<button class="btn btn-grad" id="sn-save" type="button">' + L.save + '</button></div>', true);
     var r = $('sn-red'), b = $('sn-bright'), t = $('sn-temp');
     r.value = $('r-red').value; b.value = $('r-bright').value; t.value = $('r-temp').value;
     function upd() { [r, b, t].forEach(paintRange); $('sn-rv').textContent = r.value + '%'; $('sn-bv').textContent = b.value + '%'; $('sn-tv').textContent = t.value + 'K'; }
@@ -1041,7 +1096,8 @@ import drIcons from '/dayrhythm/icons/index.js';
   // Name and kind of a newly paired device, from its /api/info (older versions send no type: a TV).
   var identifying = {};
   function identify(x) {
-    if (identifying[x.id]) return;
+    var w = identifying[x.id];
+    if (w === true || w > Date.now()) return; // in flight, or failed lately: ask again after 5 min
     identifying[x.id] = true;
     api('/api/info', null, x.id).then(function (i) {
       var body = { op: 'edit', id: x.id };
@@ -1049,13 +1105,15 @@ import drIcons from '/dayrhythm/icons/index.js';
       if (TYPES.indexOf(x.type) < 0) body.type = i && TYPES.indexOf(i.type) >= 0 ? i.type : 'tv';
       if (!x.did && i && /^[0-9a-f]{1,32}$/.test(i.id || '')) body.did = i.id; // its network id (mDNS), to follow it
       return api('/api/devices', body, '').then(loadDevices);
-    }).catch(function () { identifying[x.id] = false; });
+    }).catch(function () { identifying[x.id] = Date.now() + 300000; });
   }
   var probing = {};
   function probe(id) {
     if (probing[id]) return probing[id];
+    // a slow answer: the last known state may be stale, say so instead of keeping "Connected"
+    var t = id && devState[id] && setTimeout(function () { if (probing[id] && devState[id]) { devState[id].checking = true; if (view === 'devices') renderDevices(); } }, 1500);
     return (probing[id] = api('/api/state', null, id).then(function (s) { devState[id] = { ok: true, s: s }; }, function (e) { devState[id] = { ok: false, key: e && e.status === 403 }; })
-      .then(function () { delete probing[id]; if (view === 'devices') renderDevices(); }));
+      .then(function () { clearTimeout(t); delete probing[id]; if (view === 'devices') renderDevices(); }));
   }
   function renderDevices() {
     var box = $('d-list'); box.innerHTML = '';
@@ -1066,9 +1124,9 @@ import drIcons from '/dayrhythm/icons/index.js';
     [{ id: '', name: L.thisDevice, sub: localLabel() }].concat(devices.map(function (d) { return { id: d.id, name: d.name, sub: d.host }; })).forEach(function (d) {
       var ds = devState[d.id], on = ds && ds.ok && ds.s.on, row = el('div', 'item' + (d.id === cur ? ' active' : ''));
       var status = !d.id ? '<span class="muted">' + (ds && ds.ok ? (on ? L.filterOn : L.filterOff) : '') + '</span>'
-        : !ds ? '<span class="muted">' + L.checking + '</span>' : ds.ok
-        ? '<span class="dot on"></span><span class="status-on">' + L.connected + '</span>'
-        : '<span class="dot"></span><span class="muted">' + (ds.key ? L.keyChanged : L.offline) + '</span>';
+        : !ds || ds.checking ? '<span class="muted">' + L.checking + '</span>' : ds.ok
+        ? '<span class="status-on">' + L.connected + '</span>'
+        : '<span class="muted">' + (ds.key ? L.keyChanged : L.offline) + '</span>';
       var main = el('button', '', '<span class="dev-ic">' + icon(devType(d.id)) + '</span><span class="grow"><span class="t">' + esc(d.name) + '</span><br><span class="small">' + status + '</span><br><span class="d">' + esc(d.sub) + '</span></span>');
       main.type = 'button'; main.style.cssText = 'display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left';
       main.onclick = function () { selectDevice(d.id); go('home'); if (needsSetup()) setTimeout(permissionPopup, 60); };
@@ -1077,7 +1135,7 @@ import drIcons from '/dayrhythm/icons/index.js';
       ed.onclick = function () { deviceSheet(d); };
       row.appendChild(ed);
       var p = el('button', 'power' + (on ? ' on' : ''), icon('power')); p.type = 'button'; p.setAttribute('aria-label', L.power);
-      p.disabled = !(ds && ds.ok);
+      p.disabled = !(ds && ds.ok && !ds.checking);
       p.onclick = function () {
         if (!d.id && needsSetup()) { permissionPopup(); return; }
         api('/api/set', { on: !on }, d.id).then(function (s) { devState[d.id] = { ok: true, s: s }; if (d.id === cur) show(s); renderDevices(); }, function () { toast(L.unreachable); });
@@ -1092,11 +1150,11 @@ import drIcons from '/dayrhythm/icons/index.js';
   function probeAll() { probe(''); devices.forEach(function (d) { probe(d.id); }); }
   function selectDevice(id) {
     if (id === cur) return;
-    cur = id; store('mb_cur', id); state = null; reach = 'checking';
+    cur = id; store('mb_cur', id); state = null; held = null; reach = 'checking';
     renderDevice(); refresh(); watch(); scheduleLoaded = false;
     au = null; auState = 'loading'; renderAudioRow();
     if (view === 'audio') { $('au-dev').textContent = devName(cur); loadAudio(); } else loadAudioSummary();
-    if (view === 'schedule') loadScheduleAll();
+    if (view === 'schedule') { $('sc-dev').textContent = devName(cur); loadScheduleAll(); }
     else loadScheduleSummary();
   }
   // Address as shown on the TV (IP, IP:port or the whole QR link) plus the code; the code may also be inside the link.
@@ -1122,20 +1180,24 @@ import drIcons from '/dayrhythm/icons/index.js';
       '<button class="btn btn-soft" type="button" id="ad-go">' + icon('link') + L.add + '</button></div>');
     listFound(0);
     $('ad-go').onclick = function () {
+      var btn = $('ad-go');
+      function done() { btn.disabled = false; }
       var addr = $('ad-link').value.trim(), code = $('ad-code').value.trim();
       if (/^midnightbeam:|[#?&]k=[0-9a-f]+/i.test(addr) || code.replace(/\s/g, '').length > 4) {
         var link = pairingLink(addr, code);
         if (!link) return;
-        api('/api/devices', { op: 'add', link: link }, '').then(added, function () { toast(L.badLink); });
+        btn.disabled = true;
+        api('/api/devices', { op: 'add', link: link }, '').then(added, function () { toast(L.badLink); }).then(done);
         return;
       }
       var m = addr.match(/^(?:https?:\/\/)?([^\/:#?\s]+)(?::(\d+))?/i);
       if (!m) { toast(L.badLink); return; }
       if (!/^\d{4}$/.test(code)) { toast(L.needCode); return; }
+      btn.disabled = true;
       api('/api/devices', { op: 'pair', host: m[1], port: +(m[2] || 8765), pin: code }, '').then(function (r) {
         if (r.ok) return added(r);
         toast(r.error === 'pin' ? L.badPin : r.error === 'closed' ? L.pairClosed : r.error === 'locked' ? L.pairLocked : L.unreachable);
-      }, function () { toast(L.badLink); });
+      }, function () { toast(L.badLink); }).then(done);
     };
   }
   function added(r) {
@@ -1246,6 +1308,8 @@ import drIcons from '/dayrhythm/icons/index.js';
     api('/api/discovered', null, '').then(function (list) {
       if ($('ad-found') !== box) return;
       if (Array.isArray(list) && list.length) {
+        var sig = JSON.stringify(list);
+        if (box.getAttribute('data-sig') !== sig) box.setAttribute('data-sig', sig); else { if (round < 20) setTimeout(function () { listFound(round + 1); }, 1500); return; }
         box.innerHTML = '';
         list.forEach(function (d) {
           var b = el('button', 'item', '<span class="dev-ic">' + icon(TYPES.indexOf(d.type) >= 0 ? d.type : 'tv') + '</span><span class="grow"><span class="t">' + esc(d.name || d.host) + '</span><br><span class="d">' + esc(d.host) + '</span></span><span class="chev">' + icon('chev') + '</span>');
@@ -1282,27 +1346,34 @@ import drIcons from '/dayrhythm/icons/index.js';
     $('dv-save').onclick = function () {
       var body = { op: 'edit', id: d.id, type: type }, n = $('dv-name').value.trim();
       if (n) body.name = n;
-      api('/api/devices', body, '').then(function () { closeSheet(); loadDevices(); }).catch(function () {});
+      api('/api/devices', body, '').then(function () { closeSheet(); loadDevices(); }).catch(function () { toast(L.unreachable); });
     };
-    var armed = false;
-    $('dv-del').onclick = function () {
-      if (!armed) { armed = true; $('dv-del').lastChild.textContent = L.removeAgain; return; }
-      api('/api/devices', { op: 'delete', id: d.id }, '').then(function () { closeSheet(); toast(L.removed); if (d.id === cur) selectDevice(''); loadDevices(); }).catch(function () {});
+    var armed = false, delBtn = $('dv-del');
+    delBtn.onclick = function () {
+      if (!armed) {
+        armed = true; delBtn.lastChild.textContent = L.removeAgain;
+        setTimeout(function () { armed = false; delBtn.lastChild.textContent = L.remove; }, 3000);
+        return;
+      }
+      api('/api/devices', { op: 'delete', id: d.id }, '').then(function () { closeSheet(); toast(L.removed); if (d.id === cur) selectDevice(''); loadDevices(); }).catch(function () { toast(L.unreachable); });
     };
   }
   $('d-add-top').onclick = addSheet;
 
   // ---- Bottom sheet (Android back closes it: it has its own history entry) ----
   var sheetOpen = false;
-  function openSheet(html) {
+  function openSheet(html, focusField) {
     $('sheet').innerHTML = '<div class="grab"></div>' + html;
     $('sheet-wrap').classList.remove('hidden');
+    var h = $('sheet').querySelector('h2');
+    if (h) { h.id = 'sheet-title'; $('sheet').setAttribute('aria-labelledby', 'sheet-title'); } else $('sheet').removeAttribute('aria-labelledby');
     if (!sheetOpen) { sheetOpen = true; history.pushState({ v: 'sheet' }, ''); }
-    // focus the first text field, except in Add device where scanning comes first (no keyboard over the button)
-    var f = $('sheet').querySelector('input'); if (f && f.type !== 'range' && !$('ad-scan')) setTimeout(function () { f.focus(); }, 150);
+    // only where typing is the point (new scene): elsewhere the keyboard would cover the buttons
+    var f = focusField && $('sheet').querySelector('input:not([type=range])'); if (f) setTimeout(function () { f.focus(); }, 150);
   }
   function closeSheet() { if (sheetOpen) history.back(); }
   function hideSheet() { sheetOpen = false; $('sheet-wrap').classList.add('hidden'); $('sheet').innerHTML = ''; }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetOpen) closeSheet(); });
   $('sheet-wrap').addEventListener('click', function (e) { if (e.target === $('sheet-wrap')) closeSheet(); });
 
   // ---- Navigation ----
@@ -1311,6 +1382,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     view = v;
     VIEWS.forEach(function (x) { $('v-' + x).classList.toggle('hidden', x !== v); });
     $('tabs').classList.toggle('hidden', v === 'welcome');
+    $('w-back').classList.toggle('hidden', !store('mb_welcomed'));
     Array.prototype.forEach.call(document.querySelectorAll('#tabs button'), function (b) {
       if (b.getAttribute('data-tab') === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
@@ -1321,7 +1393,7 @@ import drIcons from '/dayrhythm/icons/index.js';
     if (v === 'schedule') { $('sc-dev').textContent = devName(cur); loadScheduleAll(); }
     if (v === 'setup') renderSetup();
     if (v === 'audio') { $('au-dev').textContent = devName(cur); loadAudio(); }
-    if (v === 'home') loadAudioSummary();
+    if (v === 'home') { loadAudioSummary(); scenesFade(); }
   }
   function go(v) {
     if (SUBS.indexOf(v) >= 0) {
@@ -1343,6 +1415,7 @@ import drIcons from '/dayrhythm/icons/index.js';
   $('w-here').onclick = function () { store('mb_welcomed', '1'); selectDevice(''); showView('home'); if (needsSetup()) go('setup'); };
   $('w-connect').onclick = function () { store('mb_welcomed', '1'); showView('devices'); addSheet(); };
   $('st-welcome').onclick = function () { showView('welcome'); };
+  $('w-back').onclick = function () { showView('settings'); };
 
   // ---- Setup of this device (the filter does nothing without the overlay permission) ----
   var appLoaded = false;
@@ -1428,15 +1501,15 @@ import drIcons from '/dayrhythm/icons/index.js';
       '.dr-spectrum-segment.dr-spectrum-segment': 'opacity:1;background:var(--dr-slot-color);filter:saturate(1.2) brightness(1.1);border-right:2px solid ' + BG,
       '.dr-spectrum-segment[data-off].dr-spectrum-segment': 'background:repeating-linear-gradient(45deg,rgba(243,238,228,.55) 0 2px,rgba(243,238,228,.2) 2px 7px)!important;filter:none',
       '.dr-spectrum-segment[data-active].dr-spectrum-segment': 'box-shadow:inset 0 0 0 3px ' + GOLD,
-      [T + '.dr-slot']: 'background:color-mix(in srgb,var(--dr-slot-color) 24%,' + SOFT + ');border:2px solid ' + INK + ';box-shadow:4px 4px 0 var(--dr-slot-color);overflow:visible;padding:.3rem',
+      [T + '.dr-slot']: 'background:' + SOFT + ';background:color-mix(in srgb,var(--dr-slot-color) 24%,' + SOFT + ');border:2px solid ' + INK + ';box-shadow:4px 4px 0 var(--dr-slot-color);overflow:visible;padding:.3rem',
       [T + '.dr-slot-tint']: 'display:none',
       [T + '.dr-slot[data-off]']: 'background:' + SOFT + ';border-color:' + RULE + ';box-shadow:4px 4px 0 ' + RULE,
       [T + '.dr-slot[data-off] .dr-slot-icon']: 'color:' + INK + ';filter:none',
-      [T + '.dr-slot[data-active]']: 'background:color-mix(in srgb,' + GOLD + ' 14%,color-mix(in srgb,var(--dr-slot-color) 24%,' + SOFT + '));border:2px solid ' + GOLD + ';box-shadow:4px 4px 0 var(--dr-slot-color)',
+      [T + '.dr-slot[data-active]']: 'background:' + SOFT + ';background:color-mix(in srgb,' + GOLD + ' 14%,color-mix(in srgb,var(--dr-slot-color) 24%,' + SOFT + '));border:2px solid ' + GOLD + ';box-shadow:4px 4px 0 var(--dr-slot-color)',
       [T + '.dr-slot-content']: 'justify-content:center;align-items:center;gap:.35rem;overflow:visible;text-align:center',
       [T + '.dr-slot-time']: 'order:0;font-family:' + SILK + ';font-size:.8rem;font-weight:400;color:' + GOLD,
       [T + '.dr-slot-model']: 'order:1;padding:0;min-height:0;background:none;border:0;color:inherit',
-      [T + '.dr-slot-icon']: 'color:color-mix(in oklch,color-mix(in oklch,var(--dr-slot-color) 40%,' + GOLD + ') 70%,#fff);--x-icon:clamp(1.6rem,calc((100cqw - 20rem)*.4),3.2rem);filter:drop-shadow(0 0 1px #000)',
+      [T + '.dr-slot-icon']: 'color:' + GOLD + ';color:color-mix(in oklch,color-mix(in oklch,var(--dr-slot-color) 40%,' + GOLD + ') 70%,#fff);--x-icon:clamp(1.6rem,calc((100cqw - 20rem)*.4),3.2rem);filter:drop-shadow(0 0 1px #000)',
       [T + '.dr-slot[data-active] .dr-slot-icon']: 'color:' + GOLD,
       [T + '.dr-slot-label']: 'order:2;font-family:' + BUNGEE + ';text-transform:uppercase;font-size:1rem;font-weight:400;line-height:1.02;color:' + INK,
       [T + '.dr-slot-model-name,' + T + '.dr-slot-summary']: 'display:none',
@@ -1514,6 +1587,13 @@ import drIcons from '/dayrhythm/icons/index.js';
       '<rect x="11" y="21" width="10" height="2" fill="#f3eee4"/></svg>';
     return { src: 'data:image/svg+xml,' + encodeURIComponent(svg) };
   }
+  var schedOk = false, schedDev = null;
+  // until this device's schedule has loaded the editor holds nothing of its own: hidden and not savable
+  function schedUsable(ok) {
+    schedOk = ok;
+    $('rhythm').classList.toggle('hidden', !ok);
+    ['sched-on', 'transition', 'wk-daily', 'wk-week'].forEach(function (i) { $(i).disabled = !ok; });
+  }
   var weekly = false, transition = 30, enabled = false, schedule = null, scheduleLoaded = false;
   function config() {
     return {
@@ -1561,9 +1641,11 @@ import drIcons from '/dayrhythm/icons/index.js';
     var v = rhythm.getValue();
     return { enabled: enabled, value: v, resolved: core.isWeek(v) ? core.resolveWeek(v, rhythm.days) : v, transition: transition };
   }
-  function scheduleSave() { clearTimeout(saveTimer); saveDev = cur; status.textContent = L.saving; saveTimer = setTimeout(save, 800); }
+  function scheduleSave() { if (!schedOk) return; clearTimeout(saveTimer); saveDev = cur; status.textContent = L.saving; saveTimer = setTimeout(save, 800); }
   function save() {
-    saveTimer = null; saving++;
+    saveTimer = null;
+    if (!schedOk) return Promise.resolve();
+    saving++;
     var p = payload(), id = saveDev;
     if (id === cur) broadcast('/api/schedule', p);
     // one at a time, so an older schedule never lands after a newer one
@@ -1581,17 +1663,21 @@ import drIcons from '/dayrhythm/icons/index.js';
   $('sched-on').addEventListener('change', function () { enabled = $('sched-on').checked; scheduleSave(); });
   $('transition').addEventListener('change', function () { transition = +$('transition').value; scheduleSave(); });
   function loadDays() {
+    var id = cur;
     return api('/api/days').then(function (d) {
+      if (id !== cur) return;
       rhythm.days = (Array.isArray(d) ? d : []).map(function (x) { return { id: x.name, name: x.name, slots: normSlots(x.slots) }; });
     }).catch(function () { rhythm.days = []; });
   }
+  // the device applies the resolved slots: a changed saved day must reach it
+  function resolveWeek() { if (weekly) scheduleSave(); }
   rhythm.addEventListener('daysave', function (e) {
     broadcast('/api/days', { name: e.detail.name, slots: e.detail.slots });
-    e.detail.waitUntil(api('/api/days', { name: e.detail.name, slots: e.detail.slots }).then(loadDays));
+    e.detail.waitUntil(api('/api/days', { name: e.detail.name, slots: e.detail.slots }).catch(function (x) { if (x && x.code === 'too many days') toast(L.tooManyDays); throw x; }).then(loadDays).then(resolveWeek));
   });
   rhythm.addEventListener('daydelete', function (e) {
     broadcast('/api/days', { name: e.detail.day.name, delete: true });
-    e.detail.waitUntil(api('/api/days', { name: e.detail.day.name, delete: true }).then(loadDays));
+    e.detail.waitUntil(api('/api/days', { name: e.detail.day.name, delete: true }).then(loadDays).then(resolveWeek));
   });
   rhythm.addEventListener('error', function () { status.textContent = '✕ ' + L.error; });
   function loadScheduleSummary() {
@@ -1601,8 +1687,13 @@ import drIcons from '/dayrhythm/icons/index.js';
   var loadedSig = '';
   function loadScheduleAll() {
     flushSave(); status.textContent = '';
+    var id = cur;
+    if (schedDev !== id) { schedUsable(false); status.textContent = L.checking; }
     loadScheduleSummary().then(function (d) {
-      if (!d) return;
+      if (id !== cur) return;
+      if (!d) { status.textContent = '✕ ' + L.unreachable; return; }
+      schedUsable(true); schedDev = id;
+      if (status.textContent === L.checking) status.textContent = '';
       var v = normValue(d.value) || normValue(d.resolved) || normValue(d.slots);
       enabled = !!d.enabled; $('sched-on').checked = enabled;
       transition = typeof d.transition === 'number' ? d.transition : 30;
@@ -1619,20 +1710,22 @@ import drIcons from '/dayrhythm/icons/index.js';
   function summary() {
     var box = $('h-sched');
     if (!schedule || !schedule.enabled) { box.textContent = L.schedOff; return; }
-    var r = schedule.resolved, now = new Date(), slots = r;
-    if (r && !Array.isArray(r)) slots = r[core.WEEKDAYS[(now.getDay() + 6) % 7]] || [];
-    var mins = now.getHours() * 60 + now.getMinutes(), next = null, first = null;
-    (slots || []).map(function (s) { var p = String(s.time).split(':'); return { m: +p[0] * 60 + +p[1], s: s }; })
-      .sort(function (a, b) { return a.m - b.m; })
-      .forEach(function (x) { if (!first) first = x; if (!next && x.m > mins) next = x; });
-    next = next || first;
+    var r = schedule.resolved, now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), next = null;
+    // the first slot after now, looking up to a week ahead (a weekly schedule may be empty tomorrow)
+    for (var i = 0; i < 8 && !next; i++) {
+      var slots = r && !Array.isArray(r) ? r[core.WEEKDAYS[((now.getDay() + 6) % 7 + i) % 7]] : r;
+      (slots || []).forEach(function (s) {
+        var p = String(s.time).split(':'), m = +p[0] * 60 + +p[1];
+        if ((i > 0 || m > mins) && (!next || m < next.m)) next = { m: m, s: s };
+      });
+    }
     if (!next) { box.textContent = L.schedOn; return; }
     var name = next.s.label || (L.models[next.s.model] || '');
     box.textContent = L.schedOn + ' · ' + fmt(L.schedNext, { name: name, time: next.s.time });
   }
 
   // ---- Audio (optional: global equalizer and effects of the shown device, GET/POST /api/audio) ----
-  var au = null, auState = 'loading', auSig = '', auQ = {}, auTimer = null, auPre = {};
+  var au = null, auState = 'loading', auSig = '', auQ = {}, auTimer = null, auPre = {}, auSeq = 0;
   try { auPre = JSON.parse(store('mb_aupre') || '{}') || {}; } catch (e) { auPre = {}; }
   function audioOn() { return store('mb_audio') === '1'; }
   function fmtDb(mb) { var v = Math.round(mb / 10) / 10; return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB'; }
@@ -1683,9 +1776,10 @@ import drIcons from '/dayrhythm/icons/index.js';
   }
   function auPost(body, name) {
     var id = cur;
+    var n = ++auSeq;
     broadcast('/api/audio', body);
     return api('/api/audio', body).then(function (d) {
-      if (id !== cur) return;
+      if (id !== cur || n !== auSeq) return; // an older answer would move the sliders back
       if (name && d && d.supported) rememberPreset(name, d);
       auGot(d);
     }, function (e) { if (id === cur) { toast(e && e.status === 403 ? L.keyChanged : L.unreachable); loadAudioSummary(); } });

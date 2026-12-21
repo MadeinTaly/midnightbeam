@@ -66,6 +66,7 @@ public class DimService extends Service implements Runnable {
     private volatile boolean blocked;
     private RemoteServer server;
     private volatile boolean destroyed; // set on the main thread, read by server threads in stateJsonAfter
+    private boolean loaded; // onStartCommand has run: a link "set" posted from onCreate must not render the defaults
     private Advertiser advertiser;
     private Osd osd;
     private SessionReceiver sessionReceiver;
@@ -123,10 +124,10 @@ public class DimService extends Service implements Runnable {
         android.content.IntentFilter f = new android.content.IntentFilter();
         f.addAction(android.media.audiofx.AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
         f.addAction(android.media.audiofx.AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
-        registerReceiver(sessionReceiver, f, 2 /* Context.RECEIVER_EXPORTED, API 33: broadcasts come from player apps */);
+        registerReceiver(sessionReceiver, f, Context.RECEIVER_EXPORTED /* API 33: broadcasts come from player apps */);
         if (!Compat.isTv(this)) { // a phone's Handler tick stops in deep sleep: the slot would be stale up to a minute
             screenOn = new ScreenOn(this);
-            registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON), 4 /* Context.RECEIVER_NOT_EXPORTED */);
+            registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON), Context.RECEIVER_NOT_EXPORTED);
         }
         LinkProvider.sync(this);
     }
@@ -154,6 +155,7 @@ public class DimService extends Service implements Runnable {
     public int onStartCommand(Intent intent, int flags, int startId) {
         boolean foreground = startForegroundSafe();
         load();
+        loaded = true;
         applyLink();
         if (intent != null) {
             if (Dbg.on(this) && intent.getExtras() != null) {
@@ -395,9 +397,13 @@ public class DimService extends Service implements Runnable {
 
     /** Applies the "set" LinkProvider stored. Nothing is pushed back; a manual hold is kept if the values moved. */
     private void applyLink() {
-        String s = prefs.getString("link_pending", null);
-        long ts = prefs.getLong("link_pending_ts", 0);
-        prefs.edit().remove("link_pending").remove("link_pending_ts").apply();
+        String s;
+        long ts;
+        synchronized (LinkProvider.LOCK) {
+            s = prefs.getString("link_pending", null);
+            ts = prefs.getLong("link_pending_ts", 0);
+            prefs.edit().remove("link_pending").remove("link_pending_ts").apply();
+        }
         if (s == null || !LinkProvider.newer(ts, prefs.getLong("link_ts", 0))) return;
         prefs.edit().putLong("link_ts", ts).apply();
         JSONObject j;
@@ -429,6 +435,7 @@ public class DimService extends Service implements Runnable {
 
         @Override
         public void run() {
+            if (!service.loaded) return; // onStartCommand applies what is pending
             service.applyLink();
             service.render();
         }
@@ -444,7 +451,7 @@ public class DimService extends Service implements Runnable {
         String before = prefs.getString("audio_bands", "");
         audio.apply(body);
         if (destroyed) { // a task queued before onDestroy: keep the setting, but no effects or window left behind
-            audio.release();
+            audio.close();
             return;
         }
         render();
@@ -633,11 +640,11 @@ public class DimService extends Service implements Runnable {
         return prefs.getString("days", "[]");
     }
 
-    /** Saves (or replaces, by name) a named day. */
-    void saveDay(String name, JSONArray slots) {
+    /** Saves (or replaces, by name) a named day; returns an error message, or null when saved. */
+    String saveDay(String name, JSONArray slots) {
         name = shortText(name, 32).trim();
         JSONArray clean = cleanSlots(slots);
-        if (name.isEmpty() || clean.length() == 0) return;
+        if (name.isEmpty() || clean.length() == 0) return null;
         JSONArray out = new JSONArray();
         try {
             JSONArray days = new JSONArray(daysJson());
@@ -645,10 +652,12 @@ public class DimService extends Service implements Runnable {
                 JSONObject d = days.getJSONObject(i);
                 if (!d.optString("name").equals(name)) out.put(d);
             }
-            if (out.length() < MAX_DAYS) out.put(new JSONObject().put("name", name).put("slots", clean));
+            if (out.length() >= MAX_DAYS) return "too many days";
+            out.put(new JSONObject().put("name", name).put("slots", clean));
         } catch (JSONException ignored) {
         }
         prefs.edit().putString("days", out.toString()).apply();
+        return null;
     }
 
     void deleteDay(String name) {
@@ -707,7 +716,7 @@ public class DimService extends Service implements Runnable {
         }
     }
 
-    private static String revOf(String json) {
+    static String revOf(String json) {
         try {
             return new JSONObject(json).optString("rev");
         } catch (JSONException e) {
@@ -940,13 +949,24 @@ public class DimService extends Service implements Runnable {
         return prefs.getString("sleep_power", "none");
     }
 
+    /** Trimmed webhook URL with http:// added if it has no scheme; "" clears it; null if it is not a valid http(s) URL. */
+    static String normalizeWebhook(String raw) {
+        String h = raw.trim();
+        if (!h.isEmpty() && !h.matches("(?i)^[a-z][a-z0-9+.-]*://.*")) h = "http://" + h;
+        return h.isEmpty() || (h.length() <= 500 && h.matches("(?i)https?://\\S+")) ? h : null;
+    }
+
     /** Body: any subset of {"minutes":1-720 | "cancel":true, "fade":1-30, "power":"none|box|tv|both", "webhook":"http(s)://.." or ""}; dev builds also "sec". */
-    void applySleep(JSONObject body) {
+    String applySleep(JSONObject body) {
+        String hook = body.optString("webhook", null);
+        if (hook != null) {
+            hook = normalizeWebhook(hook);
+            if (hook == null) return "bad webhook";
+        }
         if (body.has("fade")) prefs.edit().putInt("sleep_fade", clamp(body.optInt("fade"), 1, 30)).apply();
         String power = body.optString("power");
         for (String p : SLEEP_POWER) if (p.equals(power)) prefs.edit().putString("sleep_power", p).apply();
-        String hook = body.optString("webhook", null);
-        if (hook != null && (hook.isEmpty() || hook.length() <= 500 && hook.matches("(?i)https?://\\S+"))) {
+        if (hook != null) {
             prefs.edit().putString("sleep_webhook", hook).apply();
         }
         if (body.optBoolean("cancel")) cancelSleep();
@@ -956,6 +976,7 @@ public class DimService extends Service implements Runnable {
             if (body.optInt("sec") > 0) startSleep(clamp(body.optInt("sec"), 1, 3600) * 1000L, false);
         }
         render();
+        return null;
     }
 
     private void startSleep(long ms, boolean slot) {
@@ -1431,6 +1452,7 @@ public class DimService extends Service implements Runnable {
     }
 
     private void removeOverlay() {
+        blocked = false; // a failed addView leaves view null: the warning must still go once the overlay is dropped on purpose
         if (view != null) {
             Dbg.log("overlay", "removed");
             try {
@@ -1471,27 +1493,31 @@ public class DimService extends Service implements Runnable {
         destroyed = true;
         instance = null;
         Dbg.log("service", "destroy");
-        main.removeCallbacks(this);
-        main.removeCallbacks(sleepTick);
-        main.removeCallbacks(powerRun);
+        main.removeCallbacksAndMessages(null);
         removeOverlay();
         resetMatrix();
         runningAudio = null;
-        audio.release();
+        // receiver and scanner first: a session announced after audio.close() would attach effects nobody releases
+        try {
+            unregisterReceiver(sessionReceiver);
+        } catch (RuntimeException ignored) {
+        }
+        if (screenOn != null) {
+            try {
+                unregisterReceiver(screenOn);
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (scanner != null) scanner.finish();
+        scanner = null;
+        audio.close();
         if (server != null) {
             server.shutdown();
             server = null;
         }
         if (advertiser != null) advertiser.stop();
         if (osd != null) osd.hide();
-        if (scanner != null) scanner.finish();
-        scanner = null;
         stateChanged(); // remotes waiting in stateJsonAfter answer now, not after their full wait
-        try {
-            unregisterReceiver(sessionReceiver);
-            if (screenOn != null) unregisterReceiver(screenOn);
-        } catch (RuntimeException ignored) {
-        }
     }
 
     @Override
@@ -1509,7 +1535,7 @@ public class DimService extends Service implements Runnable {
             }
             return;
         }
-        pw.println("red=" + red + " bright=" + bright + " temp=" + temp + " visible=" + (view != null)
+        pw.println("red=" + red + " bright=" + bright + " temp=" + temp + " visible=" + (!off && !(red == 0 && bright == 100))
                 + " off=" + off + " mode=" + (DimAccessibilityService.instance != null ? "accessibility" : "overlay")
                 + " clamped=" + clamped + " blocked=" + blocked + " remote=" + (server != null) + " schedule=" + scheduleOn);
     }

@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LinkProvider extends ContentProvider {
     private static final String PEER = "dev.raylauncher";
     private static final String PEER_AUTHORITY = "dev.raylauncher.link";
-    private static final Object LOCK = new Object();
+    static final Object LOCK = new Object();
     // one background thread for every call to the peer; a push already waiting reads the latest values when it runs
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean pushQueued = new AtomicBoolean();

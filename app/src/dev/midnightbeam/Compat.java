@@ -47,7 +47,7 @@ final class Compat {
     /** Touches pass through overlays with window alpha up to this value (Android 12+). */
     static float maxObscuringOpacity(Context context) {
         try {
-            Object im = context.getSystemService("input");
+            Object im = context.getSystemService(Context.INPUT_SERVICE);
             return ((Float) im.getClass().getMethod("getMaximumObscuringOpacityForTouch").invoke(im)).floatValue();
         } catch (ReflectiveOperationException | RuntimeException e) {
             return 0.8f;

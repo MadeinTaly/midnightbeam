@@ -69,6 +69,7 @@ final class Discovery implements Runnable {
         running = false;
         active = false;
         queue.clear();
+        resolver = null;
         handler.removeCallbacks(this);
         try {
             nsd.stopServiceDiscovery(listener);
@@ -175,6 +176,7 @@ final class Discovery implements Runnable {
             resolveStart = now;
             s = queue.poll();
         }
+        handler.removeCallbacks(this);
         handler.postDelayed(this, RESOLVE_MS + 100);
         try {
             nsd.resolveService(s, r);

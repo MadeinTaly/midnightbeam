@@ -1,0 +1,8 @@
+* RAY launcher: filter settings are shared when both apps are installed
+* Phone app and web remote: one slider no longer resets the others, controls lock while the TV is offline
+* Weekly schedule: correct next slot, saved days apply at once
+* Home Assistant: correct state in advanced mode, sliders follow the TV
+* Sleep webhook without http:// works
+* LAN discovery no longer sends the pairing key to other devices
+* No crash without a WebView, ADB port checked
+* Layout and stability fixes

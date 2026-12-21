@@ -34,12 +34,14 @@ import java.util.Locale;
  *   GET  /api/audio      audio effects: {"supported":bool,"enabled":bool,"volume":{"level","max"},"eq":..,"bass":..,"virt":..,"loud":..} (null = not available)
  *   POST /api/audio      {"enabled":bool,"volume":n,"bands":[mB..],"preset":n,"bass":0-1000,"virt":0-1000,"loud":0-1500,"reset":true}, any subset
  *   POST /api/sleep      sleep timer (experimental): {"minutes":1-720} starts, {"cancel":true} stops, {"fade":1-30,"power":"none|box|tv|both"} settings,
- *                        any subset; answers like GET /api/state, which carries sleepEnd (ms), sleepLeft (s), sleepFade, sleepPower
+ *                        any subset; answers like GET /api/state, which carries sleepEnd (ms), sleepLeft (s), sleepFade, sleepPower;
+ *                        "webhook" gets http:// when it has no scheme; 400 {"error":"bad webhook"} if still invalid (nothing applied)
  *   POST /api/pair       {"pin":"1234"} -> {"k":<pairing key>}, no X-Key needed; only while the TV's pairing popup is open;
  *                        else 403 {"error":"pin"|"closed"|"locked"} (locked: 5 wrong PINs from this address)
  *                        (403 {"error":"closed"} otherwise, {"error":"pin"} if wrong; 5 wrong in a row change the PIN)
  *   GET  /api/days       saved days: [{"name":..,"slots":[..]}]
- *   POST /api/days       {"name":..,"slots":[..]} saves or replaces a day; {"name":..,"delete":true} deletes it
+ *   POST /api/days       {"name":..,"slots":[..]} saves or replaces a day; {"name":..,"delete":true} deletes it;
+ *                        400 {"error":"too many days"} at 20 days (replacing an existing name still works)
  *
  * Loopback connections (the phone app's WebView) also get the app page (/app.html, its artwork) and AppApi.
  */
@@ -224,18 +226,41 @@ final class RemoteServer extends Thread {
         while (read < length) {
             if (System.currentTimeMillis() > deadline) throw new IOException("request too slow");
             int n = in.read(body, read, length - read);
-            if (n < 0) break;
+            if (n < 0) throw new IOException("body truncated");
             read += n;
         }
 
         try {
-            route(method, path, key, loopback, c.getInetAddress().getHostAddress(), body, read, out);
+            route(c, method, path, key, loopback, c.getInetAddress().getHostAddress(), body, read, out);
         } catch (java.io.FileNotFoundException e) { // an asset that is not in the APK
             send(out, 404, "text/plain", "not found");
         }
     }
 
-    private void route(String method, String path, String key, boolean loopback, String client, byte[] body, int read, OutputStream out)
+    /** Long poll in 1 s slices: a client that went away (page reload) frees its slot now, not after WAIT_MS. */
+    private String waitState(Socket c, String since) throws IOException {
+        long end = System.currentTimeMillis() + WAIT_MS;
+        while (true) {
+            String s = service.stateJsonAfter(since, 1000);
+            if (!since.equals(DimService.revOf(s)) || System.currentTimeMillis() >= end) return s;
+            if (peerClosed(c)) throw new IOException("client closed");
+        }
+    }
+
+    /** A GET has no body, so a read returns -1 only when the peer closed (or half-closed) its side. */
+    private static boolean peerClosed(Socket c) throws IOException {
+        int old = c.getSoTimeout();
+        c.setSoTimeout(1);
+        try {
+            return c.getInputStream().read() < 0;
+        } catch (java.net.SocketTimeoutException e) {
+            return false;
+        } finally {
+            c.setSoTimeout(old);
+        }
+    }
+
+    private void route(Socket c, String method, String path, String key, boolean loopback, String client, byte[] body, int read, OutputStream out)
             throws IOException {
         if (method.equals("GET") && (path.equals("/") || path.equals("/index.html"))) {
             send(out, 200, "text/html; charset=utf-8", asset("remote.html"));
@@ -287,7 +312,7 @@ final class RemoteServer extends Thread {
                 send(out, 200, "application/json", service.infoJson());
             } else if (method.equals("GET") && path.equals("/api/state")) {
                 String since = SINCE.get();
-                send(out, 200, "application/json", since == null ? service.stateJson() : service.stateJsonAfter(since, WAIT_MS));
+                send(out, 200, "application/json", since == null ? service.stateJson() : waitState(c, since));
             } else if (method.equals("POST") && path.equals("/api/set")) {
                 try {
                     JSONObject j = new JSONObject(new String(body, 0, read, StandardCharsets.UTF_8));
@@ -334,7 +359,8 @@ final class RemoteServer extends Thread {
                     SleepTask task = new SleepTask(service, new JSONObject(new String(body, 0, read, StandardCharsets.UTF_8)));
                     main.post(task);
                     task.await();
-                    send(out, 200, "application/json", service.stateJson());
+                    if (task.error != null) send(out, 400, "application/json", "{\"error\":\"" + task.error + "\"}");
+                    else send(out, 200, "application/json", service.stateJson());
                 } catch (JSONException e) {
                     send(out, 400, "application/json", "{\"error\":\"bad json\"}");
                 }
@@ -346,7 +372,9 @@ final class RemoteServer extends Thread {
                     DayTask task = new DayTask(service, j.optString("name"), j.optBoolean("delete", false),
                             j.optJSONArray("slots"));
                     main.post(task);
-                    send(out, 200, "application/json", "{\"ok\":true}");
+                    task.await();
+                    if (task.error != null) send(out, 400, "application/json", "{\"error\":\"" + task.error + "\"}");
+                    else send(out, 200, "application/json", "{\"ok\":true}");
                 } catch (JSONException e) {
                     send(out, 400, "application/json", "{\"error\":\"bad json\"}");
                 }
@@ -472,7 +500,7 @@ final class RemoteServer extends Thread {
 
     /** extraHeader: one more "Name: value" header line, or null. */
     static void send(OutputStream out, int code, String type, byte[] b, String extraHeader) throws IOException {
-        String status = code == 200 ? "OK" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 400 ? "Bad Request" : code == 413 ? "Payload Too Large" : code == 502 ? "Bad Gateway" : "Error";
+        String status = code == 200 ? "OK" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 400 ? "Bad Request" : code == 413 ? "Payload Too Large" : code == 502 ? "Bad Gateway" : "Error";
         String req = REQ.get();
         if (req != null) {
             Dbg.log("http", req + " -> " + code);
@@ -615,6 +643,7 @@ final class RemoteServer extends Thread {
         private final DimService service;
         private final JSONObject body;
         private final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        volatile String error;
 
         SleepTask(DimService service, JSONObject body) {
             this.service = service;
@@ -624,7 +653,7 @@ final class RemoteServer extends Thread {
         @Override
         public void run() {
             try {
-                service.applySleep(body);
+                error = service.applySleep(body);
             } finally {
                 done.countDown();
             }
@@ -645,6 +674,8 @@ final class RemoteServer extends Thread {
         private final String name;
         private final boolean delete;
         private final JSONArray slots;
+        private final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        volatile String error;
 
         DayTask(DimService service, String name, boolean delete, JSONArray slots) {
             this.service = service;
@@ -655,7 +686,19 @@ final class RemoteServer extends Thread {
 
         @Override
         public void run() {
-            if (delete) service.deleteDay(name); else service.saveDay(name, slots);
+            try {
+                if (delete) service.deleteDay(name); else error = service.saveDay(name, slots);
+            } finally {
+                done.countDown();
+            }
+        }
+
+        void await() {
+            try {
+                done.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
