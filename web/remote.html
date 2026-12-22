@@ -188,6 +188,15 @@
     <form method="dialog"><button class="btn-primary w-full" data-t="close"></button></form>
   </dialog>
 
+<script>
+// Chrome/WebView before 86: the schedule component needs replaceChildren
+[Element, Document, DocumentFragment].forEach(function (c) {
+  if (!c.prototype.replaceChildren) c.prototype.replaceChildren = function () {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    this.append.apply(this, arguments);
+  };
+});
+</script>
 <script type="module">
 import * as DR from '/dayrhythm/src/index.js';
 (function () {
@@ -538,6 +547,14 @@ import * as DR from '/dayrhythm/src/index.js';
       '.dr-dial-center-summary': 'display:none',
       '.dr-dial-center-remaining': 'transform:translateY(6px);font:700 5px "Chivo",sans-serif;fill:#b3a192'
     };
+    // Chrome/WebView before 112 drops dayrhythm's nested CSS: without this the buttons are unreadable and the icons huge
+    if (!CSS.supports('selector(&)')) {
+      skin['.dr-button,.dr-preset,.dr-preset-delete,.dr-model-option,.dr-week-tab'] = 'background:' + SOFT + ';color:' + INK + ';border:1px solid ' + RULE + ';padding:.45rem .8rem;margin:.2rem';
+      skin[''] += ';--dr-track-length:40rem';
+      skin['.dr-dialog'] = 'background:' + SURF + ';color:' + INK + ';border:2px solid ' + RULE + ';padding:1rem';
+      skin['input,select'] = 'background:' + SOFT + ';color:' + INK + ';font:inherit';
+      skin['.dr-slot-icon svg,.dr-slot-icon img,.dr-model-icon svg,.dr-model-icon img,.dr-preset svg,.dr-preset img'] = 'width:1.6rem;height:1.6rem;margin:0 .35rem';
+    }
     var th = {
       id: 'mbarcade', title: 'MidnightBeam Arcade', scheme: 'dark',
       description: 'Wine-black paper, gold hand, oxblood offsets, Bungee names and Silkscreen figures.',

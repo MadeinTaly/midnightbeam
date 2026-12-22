@@ -1,0 +1,4 @@
+* Phone app and web remote open again on old browsers and WebViews (before Chrome 80)
+* Schedule: slot sizes match the real time of day, unnamed slots show their profile name
+* Schedule: a slot with an invalid time no longer breaks the editor
+* More compact slot editor

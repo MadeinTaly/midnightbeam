@@ -80,7 +80,7 @@
     .device-name { display: block; font-size: 1.15rem; font-weight: 900; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .preview { position: relative; margin-top: 16px; border-radius: var(--radius); border: var(--bar) solid var(--ink); overflow: hidden; aspect-ratio: 16 / 9; background: var(--paper); }
     .preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .preview .tint { position: absolute; inset: 0; transition: background-color .25s; pointer-events: none; }
+    .preview .tint { position: absolute; top: 0; right: 0; bottom: 0; left: 0; transition: background-color .25s; pointer-events: none; }
     .pv-chip { margin: 8px 2px 0; font-size: .8rem; color: var(--muted); text-align: center; }
     #h-dev-status { display: flex; align-items: center; white-space: nowrap; font-size: .8rem; }
     #h-dev-status .st-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -90,7 +90,7 @@
     .mode-tag.adv { background: var(--accent); color: var(--accent-ink); }
     .mode-tag.fail { background: var(--accent-2); color: #fff; }
     .mode-tag[role=button] { position: relative; }
-    .mode-tag[role=button]::after { content: ""; position: absolute; inset: -14px -8px; }
+    .mode-tag[role=button]::after { content: ""; position: absolute; top: -14px; right: -8px; bottom: -14px; left: -8px; }
     .preview { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 
     /* scenes row: square keys, the chosen one lit like a cursor */
@@ -179,7 +179,7 @@
     .field:focus-visible { outline-offset: 0; border-color: var(--accent); }
     .switch { position: relative; width: 56px; height: 30px; flex-shrink: 0; }
     .switch input { position: absolute; opacity: 0; top: -8px; left: -4px; width: calc(100% + 8px); height: calc(100% + 16px); margin: 0; cursor: pointer; }
-    .switch span { position: absolute; inset: 0; border-radius: 2px; background: var(--paper-3); border: var(--bar) solid var(--rule); pointer-events: none; }
+    .switch span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--paper-3); border: var(--bar) solid var(--rule); pointer-events: none; }
     .switch span::before { content: ""; position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 1px; background: var(--muted); transition: transform var(--dur) var(--ease); }
     .switch input:checked + span { background: var(--accent-2); border-color: var(--ink); }
     .switch input:checked + span::before { transform: translateX(26px); background: var(--accent); }
@@ -230,7 +230,7 @@
     #tabs button[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
 
     /* bottom sheet */
-    #sheet-wrap { position: fixed; inset: 0; z-index: 20; background: var(--veil); display: flex; align-items: flex-end; justify-content: center; }
+    #sheet-wrap { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: var(--veil); display: flex; align-items: flex-end; justify-content: center; }
     #sheet { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--paper-2); border-radius: var(--radius) var(--radius) 0 0; border: var(--bar) solid var(--ink); border-bottom: 0;
       padding: 10px 18px calc(env(safe-area-inset-bottom) + 22px); }
     #sheet .grab { width: 44px; height: 4px; background: var(--rule); margin: 0 auto 16px; }
@@ -479,6 +479,15 @@
 <div id="sheet-wrap" class="hidden"><div id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
+<script>
+// Chrome/WebView before 86: the schedule component needs replaceChildren
+[Element, Document, DocumentFragment].forEach(function (c) {
+  if (!c.prototype.replaceChildren) c.prototype.replaceChildren = function () {
+    while (this.firstChild) this.removeChild(this.firstChild);
+    this.append.apply(this, arguments);
+  };
+});
+</script>
 <script type="module">
 import * as DR from '/dayrhythm/src/index.js';
 import drThemes from '/dayrhythm/themes/index.js';
@@ -1544,6 +1553,14 @@ import drIcons from '/dayrhythm/icons/index.js';
       '.dr-dial-center-summary': 'display:none',
       '.dr-dial-center-remaining': 'transform:translateY(6px);font:700 5px "Chivo",sans-serif;fill:#b3a192'
     };
+    // Chrome/WebView before 112 drops dayrhythm's nested CSS: without this the buttons are unreadable and the icons huge
+    if (!CSS.supports('selector(&)')) {
+      skin['.dr-button,.dr-preset,.dr-preset-delete,.dr-model-option,.dr-week-tab'] = 'background:' + SOFT + ';color:' + INK + ';border:1px solid ' + RULE + ';padding:.45rem .8rem;margin:.2rem';
+      skin[''] += ';--dr-track-length:40rem';
+      skin['.dr-dialog'] = 'background:' + SURF + ';color:' + INK + ';border:2px solid ' + RULE + ';padding:1rem';
+      skin['input,select'] = 'background:' + SOFT + ';color:' + INK + ';font:inherit';
+      skin['.dr-slot-icon svg,.dr-slot-icon img,.dr-model-icon svg,.dr-model-icon img,.dr-preset svg,.dr-preset img'] = 'width:1.6rem;height:1.6rem;margin:0 .35rem';
+    }
     var th = {
       id: 'mbarcade', title: 'MidnightBeam Arcade', scheme: 'dark',
       description: 'Wine-black paper, gold hand, oxblood offsets, Bungee names and Silkscreen figures.',
