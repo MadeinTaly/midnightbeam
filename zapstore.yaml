@@ -27,7 +27,7 @@ description: |
   Daily or weekly time slots, dragged on a timeline, with gradual transitions between them; the TV applies them by itself, even with the phone off. A manual change lasts until the next slot.
 
   **Automation**
-  * adb shell: *am start-foreground-service -n dev.midnightbeam/.DimService --ei red 60 --ei bright 40 --ei temp 1100*
+  * adb shell: `am start-foreground-service -n dev.midnightbeam/.DimService --ei red 60 --ei bright 40 --ei temp 1100`
   * Home Assistant, through the Android Debug Bridge integration (example package and dashboard in the source repository)
   * a small HTTP API on the local network
 
@@ -37,4 +37,4 @@ description: |
 
   The optional accessibility service is used only to draw the dimming overlay above everything on Android 12+; it reads no content.
 
-  On a TV box without a touch screen, the overlay permission can be granted with *adb shell appops set dev.midnightbeam SYSTEM_ALERT_WINDOW allow*, or in Settings, Special app access, Display over other apps.
+  On a TV box without a touch screen, the overlay permission can be granted with `adb shell appops set dev.midnightbeam SYSTEM_ALERT_WINDOW allow`, or in Settings, Special app access, Display over other apps.
