@@ -2,7 +2,7 @@
 
 # MidnightBeam
 
-[![Release](https://img.shields.io/github/v/release/MadeinTaly/midnightbeam)](https://github.com/MadeinTaly/midnightbeam/releases/latest) [![License: MIT](https://img.shields.io/github/license/MadeinTaly/midnightbeam)](LICENSE) [![Downloads](https://img.shields.io/github/downloads/MadeinTaly/midnightbeam/total)](https://github.com/MadeinTaly/midnightbeam/releases) [![F-Droid](https://img.shields.io/f-droid/v/dev.midnightbeam)](https://f-droid.org/packages/dev.midnightbeam/)
+[![Release](https://img.shields.io/github/v/release/MadeinTaly/midnightbeam)](https://github.com/MadeinTaly/midnightbeam/releases/latest) [![License: AGPL-3.0](https://img.shields.io/github/license/MadeinTaly/midnightbeam)](LICENSE) [![Downloads](https://img.shields.io/github/downloads/MadeinTaly/midnightbeam/total)](https://github.com/MadeinTaly/midnightbeam/releases) [![F-Droid](https://img.shields.io/f-droid/v/dev.midnightbeam)](https://f-droid.org/packages/dev.midnightbeam/)
 
 A tiny screen dimmer and warm (red) filter for **Android TV boxes, projectors and TVs** that can be controlled
 **live from ADB or Home Assistant**, as well as with the TV remote.
@@ -390,4 +390,11 @@ If MidnightBeam is useful to you, you can support its development here: https://
 
 ## License
 
-[MIT](LICENSE)
+[GNU AGPL v3.0 only](LICENSE) (`AGPL-3.0-only`). Third-party components keep their own licenses, listed above.
+
+Copyright (c) 2026 midnightbeam contributors.
+
+Additional term under section 7(b) of the AGPL: copies and modified versions must keep the author attribution to MadeinTaly
+and the link to https://github.com/MadeinTaly/midnightbeam, in the source and in the legal or about notices shown to users, where present.
+
+Versions published before this change stay under the license they were released with.
