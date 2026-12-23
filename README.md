@@ -49,7 +49,9 @@ The old name was too close to the existing Red Moon app.
 
 ## Install
 
-1. Download `midnightbeam.apk` from the [latest release](../../releases/latest).
+1. Download `midnightbeam.apk` from the [latest release](../../releases/latest), or
+   [add it to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/MadeinTaly/midnightbeam). It is also on
+   [F-Droid](https://f-droid.org/packages/dev.midnightbeam/) and [OpenAPK](https://www.openapk.net/midnightbeam/dev.midnightbeam/).
 2. Install and allow drawing over other apps:
 
    ```sh

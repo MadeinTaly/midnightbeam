@@ -1,0 +1,4 @@
+repository: https://github.com/MadeinTaly/midnightbeam
+license: AGPL-3.0-only
+tags: [android-tv, screen-filter, night-mode, home-assistant]
+metadata_sources: [fastlane, github]
