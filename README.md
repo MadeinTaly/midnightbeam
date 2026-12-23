@@ -1,4 +1,4 @@
-![MidnightBeam: screen dimmer and warm filter for Android TV, shown with its TV settings screen](docs/cover.jpg)
+![MidnightBeam](docs/header.jpg)
 
 # MidnightBeam
 
