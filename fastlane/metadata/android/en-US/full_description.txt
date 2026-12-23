@@ -28,7 +28,7 @@ Daily or weekly time slots, dragged on a timeline, with gradual transitions betw
 
 The last setting is restored early at boot. The service can only be controlled by the app itself and from adb shell, not by other apps.
 
-Plain Java, about 420 KB (mostly artwork), no trackers, no ads, no data collected, no internet connections: the network is used only on your local network, for the phone remote (port 8765) and to reach the TVs you paired.
+Plain Java, about 420 KB (mostly artwork), no trackers, no ads, no data collected. Apart from the optional update check on GitHub (not in the F-Droid build), the network is used only on your local network, for the phone remote (port 8765) and to reach the TVs you paired.
 
 The optional accessibility service is used only to draw the dimming overlay above everything on Android 12+; it reads no content.
 
