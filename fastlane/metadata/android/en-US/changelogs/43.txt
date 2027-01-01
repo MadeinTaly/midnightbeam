@@ -1,0 +1,3 @@
+* Schedule: the "Add slot" and "Save this day" buttons are back, they were hidden by the app's look
+* Schedule: very short slots open with a tap
+* Schedule: a tap that trembles on an edge no longer changes the time
